@@ -35,6 +35,11 @@ pub fn run(info: LaunchInfo) {
 
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),
+                // The workbench draws its own title bar. On Linux, ask for
+                // client-side decorations so X11 window managers do not add a
+                // second, system title bar above it (Wayland already does this).
+                #[cfg(target_os = "linux")]
+                window_decorations: Some(gpui_kit::WindowDecorations::Client),
                 ..TitleBar::window_options()
             };
             let opened = gpui_kit::open_window(options, cx, |window, cx| {
