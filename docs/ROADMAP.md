@@ -20,7 +20,7 @@ First public milestone: **0.1 Developer Preview** (scope in
 
 | POC | Goal | Status |
 |---|---|---|
-| 1 | Desktop UI: GPUI workbench with persisted layout on Windows and Linux | Not started |
+| 1 | Desktop UI: GPUI workbench with persisted layout on Windows and Linux | In progress (#2): Windows done, Linux pending |
 | 2 | Editor engine: large files, undo/redo, multi-selection, Tree-sitter, latency figures | Not started |
 | 3 | Language services: one LSP client against clangd, Roslyn and rust-analyzer | Not started |
 | 4 | Project model: detect CMake, Cargo, .NET and Unreal; run one build each | Not started |

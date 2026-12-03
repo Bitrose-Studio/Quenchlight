@@ -21,7 +21,7 @@ integrations/                     project providers and language configs (CMake,
 | Crate | Responsibility | Status |
 |---|---|---|
 | `quenchlight-app` | Application lifecycle and service composition | stub |
-| `quenchlight-ui` | GPUI workbench shell and UI components | stub |
+| `quenchlight-ui` | GPUI workbench shell and UI components (GPUI Kit, see ADR 0004) | POC 1 prototype |
 | `quenchlight-editor` | Cursors, selections, editing operations, view state | stub |
 | `quenchlight-buffer` | Rope text buffer and undo/redo | stub |
 | `quenchlight-syntax` | Tree-sitter parsing and highlighting | stub |

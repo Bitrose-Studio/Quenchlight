@@ -1,0 +1,77 @@
+# 0004 — UI framework: GPUI through GPUI Kit
+
+- **Status:** proposed. Windows results are in; Linux and manual input checks are pending (#2).
+- **Date:** 2026-12-03
+
+## Context
+
+POC 1 (#2) has to confirm that GPUI can carry the workbench on Windows and Linux before
+Quenchlight commits to it (DEVELOPMENT_PLAN.md §4.3 and §15).
+
+GPUI is available from three sources:
+
+| Source | State in December 2026 |
+|---|---|
+| `gpui` on crates.io (Zed) | Last published 2025-10-22 (0.2.2): over a year old |
+| Git dependency on `zed-industries/zed` | Current, but each update means pinning a commit in the large Zed monorepo, and `cargo-deny` must allow a Git source |
+| `gpui-pre-*` crates through **GPUI Kit** (`gpui-kit`) | Weekly snapshots of Zed's GPUI (0.3.15 = zed@a36d485), published by Longbridge together with `gpui-component`, a styled component library used in their commercial desktop app. Apache-2.0. |
+
+## Decision (proposed)
+
+- Depend on **`gpui-kit = "=0.12.0"`** (an exact pin), and only from `quenchlight-ui`.
+- Use GPUI Kit's dock (resizable docks, draggable tabs, nested splits, JSON-serializable
+  layout) for the workbench, instead of writing our own in Phase 1.
+- Persist the layout as versioned JSON (`LayoutStore`, `LAYOUT_VERSION`) in the user's config
+  directory. A layout from another version, or a corrupt one, falls back to the default.
+- Treat GPUI Kit's code editor as a **placeholder** for input testing only. The real editor
+  engine is decided in POC 2 (#3).
+
+## Evidence (Windows 11, release build, 1280×800 window)
+
+| Measurement | Result | Plan target |
+|---|---:|---:|
+| Process start → first frame (5 runs) | 118–128 ms | < 1 s shell visible |
+| Private memory, idle workbench (warm runs) | 61–62 MB (94 MB on the first launch after building) | (none yet) |
+| Release binary | 24 MiB, single `.exe` | (none yet) |
+| Clean release build | 294 s (thin LTO, 1 codegen unit; 32-thread PC) | (none yet) |
+| Dependency graph | ≈ 485 crates; `cargo-deny` passes | Permissive licences only |
+
+Behaviour verified on Windows:
+
+- [x] Toolbar in the title bar, left/centre/right/bottom areas, tabs and status bar render
+  correctly.
+- [x] The layout saves when the window closes (and 500 ms after each change), and restores
+  dock sizes, open/closed state and the active tab in every group.
+- [x] Dark theme.
+- [ ] Dragging tabs between groups, and resizing docks by hand (needs a manual check).
+- [ ] IME composition (Japanese or Chinese) in the editor panel (needs a manual check).
+- [ ] High-DPI scaling at 150% and 200% (needs a manual check).
+
+Linux (WSL2/WSLg, Wayland and X11): **pending**.
+
+## Licences
+
+GPUI Kit's dependencies add two licences to `deny.toml`. Both were reviewed and found to be
+permissive and compatible with distribution under Apache-2.0:
+
+- **0BSD** (`enum-iterator`): public-domain-equivalent, no conditions.
+- **BSL-1.0**, the Boost Software License (`xxhash-rust`): requires keeping the licence text
+  only in source distributions.
+
+## Risks
+
+- **Third-party republishing.** `gpui-pre` and `gpui-kit` are published by one organisation
+  (Longbridge, maintainer `huacnlee`), not by Zed. Mitigation: exact pins, `cargo-deny`, and
+  GPUI kept inside `quenchlight-ui` so we can move to a Git dependency on Zed if needed.
+- **Fast-moving API.** GPUI Kit releases weekly with breaking changes. Upgrade deliberately,
+  one pinned version at a time.
+- **Build cost.** Five-minute clean release builds. CI caches with `rust-cache`; a
+  `[profile.dev]` tuned for dependencies may be needed later.
+
+## Alternatives considered
+
+| Option | Why not (for now) |
+|---|---|
+| `gpui` 0.2.2 from crates.io | Too old; GPUI has changed substantially since |
+| Zed Git dependency + our own dock | Viable fallback; costs a custom dock implementation and Git-source pinning |
+| Slint, egui, Iced, Tauri | Not prototyped. Revisit only if GPUI fails on Linux |

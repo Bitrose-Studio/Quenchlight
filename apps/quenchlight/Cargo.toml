@@ -17,5 +17,6 @@ path = "src/main.rs"
 
 [dependencies]
 quenchlight-app = { path = "../../crates/quenchlight-app" }
+quenchlight-ui = { version = "0.0.1", path = "../../crates/quenchlight-ui" }
 tracing.workspace = true
 tracing-subscriber.workspace = true

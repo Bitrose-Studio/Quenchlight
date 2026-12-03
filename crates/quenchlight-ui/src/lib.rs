@@ -1,1 +1,60 @@
-//! GPUI workbench shell and reusable UI components (UI framework is isolated here).
+//! GPUI workbench shell and reusable UI components.
+//!
+//! GPUI (through GPUI Kit) is used only inside this crate, so the UI framework
+//! can be replaced without touching the rest of the workspace.
+
+mod layout_store;
+mod panels;
+mod workbench;
+
+use std::time::Instant;
+
+use gpui_kit::component::TitleBar;
+use gpui_kit::{AppContext as _, WindowBounds, WindowOptions, px, size};
+
+pub use layout_store::LayoutStore;
+
+/// What the application tells the UI at launch.
+#[derive(Debug, Clone, Copy)]
+pub struct LaunchInfo {
+    /// When the process started, for startup timing.
+    pub started: Instant,
+    /// The application version shown in the UI.
+    pub version: &'static str,
+}
+
+/// Open the main window and run the UI event loop until the app quits.
+pub fn run(info: LaunchInfo) {
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets::new(""))
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // IDEs default to a dark theme; a theme setting arrives with quenchlight-settings.
+            gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
+            panels::register(cx);
+
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),
+                ..TitleBar::window_options()
+            };
+            let opened = gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| {
+                    workbench::Workbench::new(info, LayoutStore::default_location(), window, cx)
+                })
+            });
+            if let Err(err) = opened {
+                tracing::error!(%err, "failed to open the main window");
+                cx.quit();
+                return;
+            }
+
+            // Closing the last window quits, on every platform.
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            cx.activate(true);
+        });
+}
