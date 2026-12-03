@@ -5400,6 +5400,8 @@ version = "0.0.1"
 dependencies = [
  "directories",
  "gpui-kit",
+ "quenchlight-editor",
+ "quenchlight-syntax",
  "serde_json",
  "tracing",
 ]

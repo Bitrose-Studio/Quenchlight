@@ -53,6 +53,16 @@ impl Workbench {
         if !restored {
             dock.update(cx, |area, cx| default_layout(area, window, cx));
         }
+        for file in &info.files {
+            let panel = panel_handle(EditorPanel::new(
+                file.to_string_lossy().into_owned(),
+                window,
+                cx,
+            ));
+            dock.update(cx, |area, cx| {
+                area.add_panel_view(panel, DockPlacement::Center, None, window, cx);
+            });
+        }
         tracing::info!(
             restored,
             path = ?store.path(),

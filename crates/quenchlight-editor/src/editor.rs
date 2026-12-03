@@ -110,6 +110,40 @@ impl Editor {
         };
     }
 
+    /// The selected text of every non-empty selection, one per line.
+    pub fn selected_text(&self) -> String {
+        self.selections
+            .iter()
+            .filter(|s| !s.is_empty())
+            .map(|s| self.buffer.text_in(s.range()))
+            .collect::<Vec<_>>()
+            .join(self.line_ending)
+    }
+
+    /// Paste `text`. When it has exactly one line per selection, each
+    /// selection gets its own line, so copying from several cursors and
+    /// pasting at as many puts every piece back in place.
+    pub fn paste(&mut self, text: &str) {
+        let lines: Vec<&str> = text.lines().collect();
+        if self.selections.len() > 1 && lines.len() == self.selections.len() {
+            let edits = self
+                .selections
+                .iter()
+                .zip(lines)
+                .map(|(s, line)| (s.range(), line.to_owned()))
+                .collect();
+            self.apply(edits, Merge::No);
+        } else {
+            let edits = self
+                .selections
+                .iter()
+                .map(|s| (s.range(), text.to_owned()))
+                .collect();
+            self.apply(edits, Merge::No);
+        }
+        self.last_command = LastCommand::Other;
+    }
+
     /// Insert a line break at every selection, keeping each line's indentation.
     pub fn newline(&mut self) {
         let edits = self
@@ -610,6 +644,20 @@ mod tests {
         assert!(e.take_changes().is_empty());
         e.undo();
         assert_eq!(e.take_changes().len(), 2);
+    }
+
+    #[test]
+    fn copy_and_paste_with_several_cursors() {
+        let mut e = Editor::new("ab\ncd");
+        e.set_selections([Selection::new(0, 1), Selection::new(3, 4)]);
+        let copied = e.selected_text();
+        assert_eq!(copied, "a\nc");
+        e.set_selections([2, 5].map(Selection::cursor));
+        e.paste(&copied);
+        assert_eq!(e.text(), "aba\ncdc");
+        e.set_selections([Selection::cursor(0)]);
+        e.paste(&copied);
+        assert_eq!(e.text(), "a\ncaba\ncdc");
     }
 
     #[test]

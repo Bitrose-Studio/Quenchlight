@@ -190,6 +190,25 @@ impl Buffer {
         Utf16Point::new(line, character)
     }
 
+    /// The number of UTF-16 code units before `offset` in the whole buffer, as
+    /// platform text-input (IME) APIs count positions.
+    pub fn offset_to_utf16_index(&self, offset: usize) -> usize {
+        self.rope
+            .byte_to_utf16_idx(self.floor_char_boundary(offset))
+    }
+
+    /// The offset of a whole-buffer UTF-16 index, clamped to the buffer and
+    /// snapped to the start of a character.
+    pub fn utf16_index_to_offset(&self, index: usize) -> usize {
+        let index = index.min(self.rope.len_utf16());
+        self.floor_char_boundary(self.rope.utf16_to_byte_idx(index))
+    }
+
+    /// The buffer's length in UTF-16 code units.
+    pub fn len_utf16(&self) -> usize {
+        self.rope.len_utf16()
+    }
+
     /// The offset of an LSP position. As the LSP specifies, a character past
     /// the end of the line means the end of the line. A position inside a
     /// surrogate pair resolves to the start of that character.

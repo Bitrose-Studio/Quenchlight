@@ -17,5 +17,6 @@ fn main() {
     quenchlight_ui::run(quenchlight_ui::LaunchInfo {
         started,
         version: quenchlight_app::VERSION,
+        files: std::env::args_os().skip(1).map(Into::into).collect(),
     });
 }
