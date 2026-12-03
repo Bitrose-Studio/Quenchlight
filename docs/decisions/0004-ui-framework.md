@@ -26,14 +26,14 @@ GPUI is available from three sources:
 - Treat GPUI Kit's code editor as a **placeholder** for input testing only. The real editor
   engine is decided in POC 2 (#3).
 
-## Evidence (Windows 11, release build, 1280×800 window)
+## Evidence (Windows 11, optimised build with thin LTO, now the `dist` profile; 1280×800 window)
 
 | Measurement | Result | Plan target |
 |---|---:|---:|
 | Process start → first frame (5 runs) | 118–128 ms | < 1 s shell visible |
 | Private memory, idle workbench (warm runs) | 61–62 MB (94 MB on the first launch after building) | (none yet) |
 | Release binary | 24 MiB, single `.exe` | (none yet) |
-| Clean release build | 294 s (thin LTO, 1 codegen unit; 32-thread PC) | (none yet) |
+| Clean `dist` build | 294 s (thin LTO, 1 codegen unit; 32-thread PC) | (none yet) |
 | Dependency graph | ≈ 485 crates; `cargo-deny` passes | Permissive licences only |
 
 Behaviour verified on Windows:
@@ -47,7 +47,7 @@ Behaviour verified on Windows:
 - [x] IME composition with the Microsoft Japanese IME in the editor panel (checked by hand).
 - [x] High-DPI scaling at 150% and 200% (checked by hand).
 
-## Evidence (Linux: Ubuntu 26.04 on WSL2 with WSLg, release build)
+## Evidence (Linux: Ubuntu 26.04 on WSL2 with WSLg, `dist`-equivalent build)
 
 | Measurement | Wayland | X11 (XWayland) |
 |---|---:|---:|
@@ -85,7 +85,7 @@ permissive and compatible with distribution under Apache-2.0:
   GPUI kept inside `quenchlight-ui` so we can move to a Git dependency on Zed if needed.
 - **Fast-moving API.** GPUI Kit releases weekly with breaking changes. Upgrade deliberately,
   one pinned version at a time.
-- **Build cost.** Five-minute clean release builds. CI caches with `rust-cache`; a
+- **Build cost.** Five-minute clean `dist` builds; day-to-day `--release` builds skip LTO. CI caches with `rust-cache`; a
   `[profile.dev]` tuned for dependencies may be needed later.
 
 ## Alternatives considered

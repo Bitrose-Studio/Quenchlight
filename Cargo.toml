@@ -23,6 +23,16 @@ unwrap_used = "warn"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+# Day-to-day optimised builds: `cargo build --release`. Fast to link, so
+# local testing and benchmarks of in-progress work do not stall on LTO.
 [profile.release]
+debug = "line-tables-only"
+
+# Shipped builds and published performance figures:
+# `cargo build --profile dist` (output in target/dist).
+[profile.dist]
+inherits = "release"
 lto = "thin"
 codegen-units = 1
+debug = false
+strip = "symbols"
