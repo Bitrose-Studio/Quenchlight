@@ -30,7 +30,9 @@ needed for the integrations that use them. The installation steps will be writte
 
 ```sh
 cargo build                                            # build everything
-cargo run                                              # run the desktop app
+cargo run                                              # run the desktop app (debug)
+cargo run --release                                    # optimised, quick to link
+cargo build --profile dist                             # shipped build (thin LTO), slow final link
 cargo test --workspace                                 # all tests
 cargo fmt --all                                        # format
 cargo clippy --workspace --all-targets -- -D warnings  # lint (CI treats warnings as errors)
