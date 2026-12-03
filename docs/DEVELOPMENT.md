@@ -6,8 +6,22 @@
   installed automatically.
 - Git.
 - **Windows:** Visual Studio Build Tools with the "Desktop development with C++" workload.
-- **Linux:** a C toolchain and the system libraries GPUI needs. These will be listed here once
-  POC 1 confirms them.
+- **Linux (Debian/Ubuntu):** a C toolchain and GPUI's system libraries:
+  ```sh
+  sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+    libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
+    libvulkan1 mesa-vulkan-drivers
+  ```
+  Under WSL2, WSLg provides both a Wayland and an X11 display. Build inside the Linux file
+  system (for example `~/src/quenchlight`), not under `/mnt/c` or `/mnt/e`: building across
+  the Windows file system boundary is much slower.
+
+## Running
+
+- `RUST_LOG=quenchlight=debug,quenchlight_ui=debug` turns on detailed logs, including startup
+  timing (`first frame presented elapsed_ms=...`).
+- `QUENCHLIGHT_CONFIG_DIR=<dir>` stores the saved layout in `<dir>` instead of the user config
+  directory. Use it for tests, or to start from a clean layout.
 
 Language servers and debug adapters (clangd, Roslyn, rust-analyzer, LLDB and others) are only
 needed for the integrations that use them. The installation steps will be written during Phase 0.
