@@ -1,6 +1,6 @@
 # 0004 — UI framework: GPUI through GPUI Kit
 
-- **Status:** proposed. Windows and Linux (WSL2) verified; IME and high-DPI checks pending (#2).
+- **Status:** proposed. Windows and Linux (WSL2) verified; IME check pending (#2).
 - **Date:** 2026-12-03
 
 ## Context
@@ -45,7 +45,7 @@ Behaviour verified on Windows:
 - [x] Dark theme.
 - [x] Dragging tabs between groups, and resizing docks by hand (checked by hand).
 - [ ] IME composition (Japanese or Chinese) in the editor panel (needs a manual check).
-- [ ] High-DPI scaling at 150% and 200% (needs a manual check).
+- [x] High-DPI scaling at 150% and 200% (checked by hand).
 
 ## Evidence (Linux: Ubuntu 26.04 on WSL2 with WSLg, release build)
 
