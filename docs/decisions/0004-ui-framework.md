@@ -1,6 +1,6 @@
 # 0004 — UI framework: GPUI through GPUI Kit
 
-- **Status:** proposed. Windows results are in; Linux and manual input checks are pending (#2).
+- **Status:** proposed. Windows and Linux (WSL2) verified; IME and high-DPI checks pending (#2).
 - **Date:** 2026-12-03
 
 ## Context
@@ -43,11 +43,31 @@ Behaviour verified on Windows:
 - [x] The layout saves when the window closes (and 500 ms after each change), and restores
   dock sizes, open/closed state and the active tab in every group.
 - [x] Dark theme.
-- [ ] Dragging tabs between groups, and resizing docks by hand (needs a manual check).
+- [x] Dragging tabs between groups, and resizing docks by hand (checked by hand).
 - [ ] IME composition (Japanese or Chinese) in the editor panel (needs a manual check).
 - [ ] High-DPI scaling at 150% and 200% (needs a manual check).
 
-Linux (WSL2/WSLg, Wayland and X11): **pending**.
+## Evidence (Linux: Ubuntu 26.04 on WSL2 with WSLg, release build)
+
+| Measurement | Wayland | X11 (XWayland) |
+|---|---:|---:|
+| Process start → first frame | 568 ms | 131 ms |
+| Resident memory, idle workbench | 202 MB | 183 MB |
+| Release build (32 threads) | 2 min 38 s; 47 MiB unstripped binary | (same build) |
+
+- [x] Builds, passes clippy and tests, and runs under both Wayland and X11. CI also builds and
+  tests on `ubuntu-latest`.
+- [x] The saved layout restores on both backends (the same JSON file as on Windows).
+- [x] Wayland: GPUI draws its own title bar and window controls (client-side decorations).
+- [ ] X11: WSLg always adds its own system title bar to X11 windows, so this could not be
+  tested properly. The app requests client-side decorations on Linux (as Zed does); confirm on
+  a native X11 desktop.
+
+**Rendering under WSL is software-only.** GPUI renders through wgpu on Vulkan. Ubuntu's Mesa
+has no Vulkan driver for WSL's D3D12 bridge ("dozen"), so wgpu selects `llvmpipe`, a CPU
+renderer. This explains the higher memory use and Wayland startup time. The UI is still
+usable, but **these figures do not represent native Linux**. A native Linux machine with a GPU
+must be measured before 0.1 (#9).
 
 ## Licences
 
