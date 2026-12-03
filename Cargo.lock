@@ -5338,6 +5338,9 @@ version = "0.0.1"
 [[package]]
 name = "quenchlight-editor"
 version = "0.0.1"
+dependencies = [
+ "quenchlight-buffer",
+]
 
 [[package]]
 name = "quenchlight-extension-api"

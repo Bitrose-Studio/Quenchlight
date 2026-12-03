@@ -103,6 +103,11 @@ impl Buffer {
         self.rope.to_string()
     }
 
+    /// The byte at `offset`, or `None` past the end.
+    pub fn byte(&self, offset: usize) -> Option<u8> {
+        (offset < self.len()).then(|| self.rope.byte(offset))
+    }
+
     /// The text in `range`, which must lie on character boundaries.
     pub fn text_in(&self, range: Range<usize>) -> String {
         self.rope.slice(range).to_string()

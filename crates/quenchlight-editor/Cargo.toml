@@ -12,3 +12,4 @@ publish = false
 workspace = true
 
 [dependencies]
+quenchlight-buffer = { version = "0.0.1", path = "../quenchlight-buffer" }
