@@ -1,0 +1,1 @@
+//! Extension contracts and manifests.

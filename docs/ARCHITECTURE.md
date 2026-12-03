@@ -1,0 +1,55 @@
+# Architecture
+
+The rationale is in [DEVELOPMENT_PLAN.md §4](DEVELOPMENT_PLAN.md#4-technical-architecture).
+This file records the **current** state and must be kept in step with the code.
+
+## Layers
+
+```text
+Desktop app (apps/quenchlight)
+  └─ quenchlight-app ── composes services, owns lifecycle
+       ├─ quenchlight-ui          workbench (GPUI, isolated here)
+       ├─ editor core             quenchlight-editor, -buffer, -syntax
+       ├─ workspace core          quenchlight-workspace, -project-model, -search, -storage, -settings
+       ├─ development tools       quenchlight-build, -terminal, -vcs, -debugger
+       └─ services                quenchlight-lsp, -language, -process, -ai, -platform, -extension-api
+integrations/                     project providers and language configs (CMake, Cargo, .NET, UBT, ...)
+```
+
+## Crates
+
+| Crate | Responsibility | Status |
+|---|---|---|
+| `quenchlight-app` | Application lifecycle and service composition | stub |
+| `quenchlight-ui` | GPUI workbench shell and UI components | stub |
+| `quenchlight-editor` | Cursors, selections, editing operations, view state | stub |
+| `quenchlight-buffer` | Rope text buffer and undo/redo | stub |
+| `quenchlight-syntax` | Tree-sitter parsing and highlighting | stub |
+| `quenchlight-workspace` | Workspace/session lifecycle and restoration | stub |
+| `quenchlight-project-model` | Common project model and provider interface | stub |
+| `quenchlight-language` | Language-service abstractions and capability model | stub |
+| `quenchlight-lsp` | LSP transport, client and sessions | stub |
+| `quenchlight-debugger` | Debug model and DAP client | stub |
+| `quenchlight-terminal` | PTY and terminal integration | stub |
+| `quenchlight-build` | Tasks, builds and run configurations | stub |
+| `quenchlight-vcs` | Git via the Git CLI | stub |
+| `quenchlight-search` | Text and symbol search | stub |
+| `quenchlight-ai` | Optional AI providers, context and permissions | stub |
+| `quenchlight-extension-api` | Extension contracts and manifests | stub |
+| `quenchlight-settings` | Preferences, themes, keymaps | stub |
+| `quenchlight-storage` | SQLite state and caches | stub |
+| `quenchlight-process` | External process lifecycle and health | stub |
+| `quenchlight-platform` | Windows/Linux OS services | stub |
+
+Crates may be merged or split once the Phase 0 prototypes show where the real boundaries are.
+Record any such change in a decision record.
+
+## Rules
+
+- The UI does not own project-system logic or talk to language servers directly.
+- The editor stays usable when language servers fail or restart.
+- Every external process has a lifecycle manager with health state, logs, cancellation and a
+  restart policy.
+- Long-running operations are async and cancellable.
+- Engine integrations are optional adapters, not dependencies of the core.
+- No global mutable state: services have explicit owners and talk through messages or events.

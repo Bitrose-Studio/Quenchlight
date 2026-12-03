@@ -1,0 +1,14 @@
+[package]
+name = "quenchlight-ui"
+description = "GPUI workbench shell and reusable UI components (UI framework is isolated here)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]

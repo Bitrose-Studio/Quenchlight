@@ -1,0 +1,14 @@
+[package]
+name = "quenchlight-lsp"
+description = "LSP transport, client and server session management."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]

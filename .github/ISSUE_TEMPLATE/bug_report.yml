@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project of type ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Quenchlight version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Project type and toolchain
+      description: For example "Unreal 5.x, MSVC 2022" or "Cargo workspace, rust-analyzer 2026-11".
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant output (run with RUST_LOG=quenchlight=debug). Remove secrets first.
+      render: text

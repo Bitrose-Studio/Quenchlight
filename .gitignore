@@ -1,0 +1,19 @@
+/target/
+**/*.rs.bk
+*.pdb
+
+# Local configuration and secrets
+.env
+.env.*
+*.local.json
+.claude/settings.local.json
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Large or licensed test fixtures are fetched, not committed
+tests/fixtures/**/downloaded/

@@ -1,0 +1,14 @@
+[package]
+name = "quenchlight-ai"
+description = "Optional AI subsystem: provider abstraction, context assembly and tool permissions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]

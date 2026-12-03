@@ -1,0 +1,21 @@
+[package]
+name = "quenchlight"
+description = "Quenchlight desktop IDE."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "quenchlight"
+path = "src/main.rs"
+
+[dependencies]
+quenchlight-app = { path = "../../crates/quenchlight-app" }
+tracing.workspace = true
+tracing-subscriber.workspace = true
