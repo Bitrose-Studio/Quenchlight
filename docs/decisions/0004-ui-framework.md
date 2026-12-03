@@ -1,6 +1,6 @@
 # 0004 — UI framework: GPUI through GPUI Kit
 
-- **Status:** proposed. Windows and Linux (WSL2) verified; IME check pending (#2).
+- **Status:** accepted. Native-Linux GPU measurement follows in #9.
 - **Date:** 2026-12-03
 
 ## Context
@@ -16,7 +16,7 @@ GPUI is available from three sources:
 | Git dependency on `zed-industries/zed` | Current, but each update means pinning a commit in the large Zed monorepo, and `cargo-deny` must allow a Git source |
 | `gpui-pre-*` crates through **GPUI Kit** (`gpui-kit`) | Weekly snapshots of Zed's GPUI (0.3.15 = zed@a36d485), published by Longbridge together with `gpui-component`, a styled component library used in their commercial desktop app. Apache-2.0. |
 
-## Decision (proposed)
+## Decision
 
 - Depend on **`gpui-kit = "=0.12.0"`** (an exact pin), and only from `quenchlight-ui`.
 - Use GPUI Kit's dock (resizable docks, draggable tabs, nested splits, JSON-serializable
@@ -44,7 +44,7 @@ Behaviour verified on Windows:
   dock sizes, open/closed state and the active tab in every group.
 - [x] Dark theme.
 - [x] Dragging tabs between groups, and resizing docks by hand (checked by hand).
-- [ ] IME composition (Japanese or Chinese) in the editor panel (needs a manual check).
+- [x] IME composition with the Microsoft Japanese IME in the editor panel (checked by hand).
 - [x] High-DPI scaling at 150% and 200% (checked by hand).
 
 ## Evidence (Linux: Ubuntu 26.04 on WSL2 with WSLg, release build)
