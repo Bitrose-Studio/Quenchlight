@@ -4,6 +4,7 @@
 //! can be replaced without touching the rest of the workspace.
 
 mod code_editor;
+mod language_hub;
 mod layout_store;
 mod panels;
 mod workbench;
@@ -36,6 +37,7 @@ pub fn run(info: LaunchInfo) {
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             panels::register(cx);
             code_editor::init(cx);
+            language_hub::LanguageHub::init(cx);
 
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),

@@ -27,7 +27,7 @@ integrations/                     project providers and language configs (CMake,
 | `quenchlight-syntax` | Tree-sitter parsing and highlighting | POC 2 (ADR 0006) |
 | `quenchlight-workspace` | Workspace/session lifecycle and restoration | stub |
 | `quenchlight-project-model` | Common project model and provider interface | stub |
-| `quenchlight-language` | Language-service abstractions and capability model | stub |
+| `quenchlight-language` | Language services for the UI: picks the server and workspace root per file, one session per root, non-blocking requests | POC 3 (ADR 0007) |
 | `quenchlight-lsp` | LSP transport, client and sessions | POC 3 (ADR 0007) |
 | `quenchlight-debugger` | Debug model and DAP client | stub |
 | `quenchlight-terminal` | PTY and terminal integration | stub |

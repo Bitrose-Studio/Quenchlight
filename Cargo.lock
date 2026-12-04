@@ -5349,6 +5349,12 @@ version = "0.0.1"
 [[package]]
 name = "quenchlight-language"
 version = "0.0.1"
+dependencies = [
+ "quenchlight-buffer",
+ "quenchlight-lsp",
+ "quenchlight-process",
+ "tracing",
+]
 
 [[package]]
 name = "quenchlight-lsp"
@@ -5413,7 +5419,9 @@ version = "0.0.1"
 dependencies = [
  "directories",
  "gpui-kit",
+ "quenchlight-buffer",
  "quenchlight-editor",
+ "quenchlight-language",
  "quenchlight-syntax",
  "serde_json",
  "tracing",

@@ -22,7 +22,7 @@ First public milestone: **0.1 Developer Preview** (scope in
 |---|---|---|
 | 1 | Desktop UI: GPUI workbench with persisted layout on Windows and Linux | Done (#2): GPUI accepted (ADR 0004); native-Linux GPU check in #9 |
 | 2 | Editor engine: large files, undo/redo, multi-selection, Tree-sitter, latency figures | Done (#3): ropey 2 buffer (ADR 0005), editor model, Tree-sitter with Unreal macro masking, GPUI editor view (ADR 0006) |
-| 3 | Language services: one LSP client against clangd, Roslyn and rust-analyzer | In progress (#4): process manager, LSP client and sessions, server packages and licences (ADR 0007) |
+| 3 | Language services: one LSP client against clangd, Roslyn and rust-analyzer | Done (#4): process manager, LSP client and sessions, editor integration (diagnostics, completion, go-to-definition), server packages and licences (ADR 0007) |
 | 4 | Project model: detect CMake, Cargo, .NET and Unreal; run one build each | Not started |
 | 5 | Debugger and performance: DAP adapter matrix; startup and memory baselines | Not started |
 
