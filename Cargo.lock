@@ -5353,6 +5353,16 @@ version = "0.0.1"
 [[package]]
 name = "quenchlight-lsp"
 version = "0.0.1"
+dependencies = [
+ "lsp-types",
+ "quenchlight-buffer",
+ "quenchlight-process",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
 
 [[package]]
 name = "quenchlight-platform"
@@ -5361,6 +5371,9 @@ version = "0.0.1"
 [[package]]
 name = "quenchlight-process"
 version = "0.0.1"
+dependencies = [
+ "tracing",
+]
 
 [[package]]
 name = "quenchlight-project-model"
