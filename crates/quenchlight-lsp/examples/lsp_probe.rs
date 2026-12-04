@@ -128,6 +128,20 @@ fn find(text: &str, needle: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("fixture text has no {needle:?}"))
 }
 
+/// Writes a file's original text back when dropped.
+struct Restore {
+    path: PathBuf,
+    text: String,
+}
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::write(&self.path, &self.text) {
+            eprintln!("could not restore {}: {error}", self.path.display());
+        }
+    }
+}
+
 struct Fixture {
     root: PathBuf,
     main: PathBuf,
@@ -313,9 +327,19 @@ fn probe(kind: ServerKind, fixtures: &Path) -> Result<String, String> {
         session.restarts()
     );
 
-    // 7. Fix the error and wait for clean diagnostics.
+    // 7. Fix the error, save as an editor would (rust-analyzer reruns
+    // `cargo check` on save; its result is what reported the error), and wait
+    // for clean diagnostics. The guard puts the fixture back afterwards.
     let typo = find(&original, "totl")?;
     session.change(&fx.main, &[(typo..typo + 4, "total".to_owned())]);
+    let _restore = Restore {
+        path: fx.main.clone(),
+        text: original.clone(),
+    };
+    let mut fixed_text = original.clone();
+    fixed_text.replace_range(typo..typo + 4, "total");
+    std::fs::write(&fx.main, &fixed_text).map_err(|e| format!("save fix: {e}"))?;
+    session.save(&fx.main);
     let main = fx.main.clone();
     let fixed = wait_until(&mut session, "clean diagnostics", |s, events| {
         events

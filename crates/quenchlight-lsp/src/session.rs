@@ -173,7 +173,7 @@ pub struct Session {
     encoding: PositionEncoding,
     /// Open documents by [`key`], with the path as the caller gave it.
     documents: HashMap<PathBuf, (PathBuf, Document)>,
-    diagnostics: HashMap<PathBuf, Vec<FileDiagnostic>>,
+    diagnostics: HashMap<PathBuf, Reported>,
     /// Documents whose pull diagnostics must be requested again.
     pull_dirty: HashSet<PathBuf>,
     pull_pending: HashMap<PathBuf, PendingRequest<DocumentDiagnosticReportResult>>,
@@ -345,6 +345,13 @@ impl Session {
         };
         let events = document.apply(edits, encoding);
         let version = document.version;
+        // Keep stored diagnostics on the text they describe until the server
+        // reports again (last edit first, so earlier ranges stay valid).
+        if let Some(reported) = self.diagnostics.get_mut(&key(path)) {
+            for (range, text) in edits.iter().rev() {
+                reported.shift(range.clone(), text.len());
+            }
+        }
         if ready && let Some(connection) = &self.connection {
             let full_sync = matches!(
                 sync_kind(self.capabilities.as_ref()),
@@ -411,7 +418,7 @@ impl Session {
     pub fn diagnostics(&self, path: &Path) -> &[FileDiagnostic] {
         self.diagnostics
             .get(&key(path))
-            .map(Vec::as_slice)
+            .map(|reported| reported.all.as_slice())
             .unwrap_or_default()
     }
 
@@ -708,7 +715,7 @@ impl Session {
                     return;
                 };
                 if let Some(path) = uri_to_path(&params.uri) {
-                    self.store_diagnostics(&path, params.diagnostics);
+                    self.store_diagnostics(&path, params.diagnostics, Channel::Push);
                     events.push(SessionEvent::Diagnostics { path });
                 }
             }
@@ -769,7 +776,10 @@ impl Session {
         }
     }
 
-    fn store_diagnostics(&mut self, path: &Path, diagnostics: Vec<Diagnostic>) {
+    /// Store one channel's diagnostics for a file. A server may use both:
+    /// rust-analyzer pulls its own analysis and pushes `cargo check` results,
+    /// so a pull must not erase what was pushed, nor the other way round.
+    fn store_diagnostics(&mut self, path: &Path, diagnostics: Vec<Diagnostic>, channel: Channel) {
         let Some((_, document)) = self.documents.get(&key(path)) else {
             // Not open in the editor: keep only the count-relevant data, using
             // line/character as given. The UI resolves these when it opens
@@ -789,7 +799,10 @@ impl Session {
                 }),
             })
             .collect();
-        self.diagnostics.insert(key(path), converted);
+        self.diagnostics
+            .entry(key(path))
+            .or_default()
+            .set(channel, converted);
     }
 
     /// Servers that offer pull diagnostics (Roslyn) answer
@@ -820,7 +833,11 @@ impl Session {
                         continue;
                     };
                     let original = original.clone();
-                    self.store_diagnostics(&original, report.full_document_diagnostic_report.items);
+                    self.store_diagnostics(
+                        &original,
+                        report.full_document_diagnostic_report.items,
+                        Channel::Pull,
+                    );
                     events.push(SessionEvent::Diagnostics { path: original });
                 }
                 // "Unchanged" reports, and answers made stale by a later edit.
@@ -1093,6 +1110,58 @@ pub fn uri_to_path(uri: &Uri) -> Option<PathBuf> {
     url::Url::parse(uri.as_str()).ok()?.to_file_path().ok()
 }
 
+/// How a server delivered diagnostics.
+#[derive(Debug, Clone, Copy)]
+enum Channel {
+    /// `textDocument/publishDiagnostics`.
+    Push,
+    /// An answer to `textDocument/diagnostic`.
+    Pull,
+}
+
+/// A file's diagnostics, per channel, and both together.
+#[derive(Debug, Default)]
+struct Reported {
+    push: Vec<FileDiagnostic>,
+    pull: Vec<FileDiagnostic>,
+    all: Vec<FileDiagnostic>,
+}
+
+impl Reported {
+    /// Replace one channel's diagnostics, keeping the other's.
+    fn set(&mut self, channel: Channel, diagnostics: Vec<FileDiagnostic>) {
+        match channel {
+            Channel::Push => self.push = diagnostics,
+            Channel::Pull => self.pull = diagnostics,
+        }
+        self.all = self.push.iter().chain(&self.pull).cloned().collect();
+    }
+
+    /// Move ranges for an edit that replaced `old` with `new_len` bytes. A
+    /// range end inside the edit moves to the end of the new text.
+    fn shift(&mut self, old: Range<usize>, new_len: usize) {
+        let new_end = old.start + new_len;
+        let map = |offset: usize| {
+            if offset <= old.start {
+                offset
+            } else if offset >= old.end {
+                offset - old.end + new_end
+            } else {
+                new_end
+            }
+        };
+        for diagnostic in self
+            .push
+            .iter_mut()
+            .chain(&mut self.pull)
+            .chain(&mut self.all)
+        {
+            let start = map(diagnostic.range.start);
+            diagnostic.range = start..map(diagnostic.range.end).max(start);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1103,6 +1172,45 @@ mod tests {
         assert_eq!(strip_snippet("foo($1, $2)"), "foo(, )");
         assert_eq!(strip_snippet("a\\$b"), "a$b");
         assert_eq!(strip_snippet("${1:Vec<${2:T}>}"), "Vec<T>");
+    }
+
+    #[test]
+    fn an_empty_pull_keeps_pushed_diagnostics() {
+        let diagnostic = |message: &str| FileDiagnostic {
+            range: 0..1,
+            severity: Severity::Error,
+            message: message.to_owned(),
+            source: None,
+            code: None,
+        };
+        let mut reported = Reported::default();
+        reported.set(Channel::Push, vec![diagnostic("cargo check")]);
+        reported.set(Channel::Pull, Vec::new());
+        assert_eq!(reported.all.len(), 1);
+        reported.set(Channel::Pull, vec![diagnostic("native")]);
+        assert_eq!(reported.all.len(), 2);
+        reported.set(Channel::Push, Vec::new());
+        assert_eq!(reported.all[0].message, "native");
+    }
+
+    #[test]
+    fn stored_diagnostics_follow_edits() {
+        let mut reported = Reported::default();
+        let at = |range: Range<usize>| FileDiagnostic {
+            range,
+            severity: Severity::Error,
+            message: String::new(),
+            source: None,
+            code: None,
+        };
+        reported.set(Channel::Push, vec![at(10..14), at(2..3)]);
+        // Insert 5 bytes at 4: the first moves, the second stays.
+        reported.shift(4..4, 5);
+        let ranges: Vec<_> = reported.all.iter().map(|d| d.range.clone()).collect();
+        assert_eq!(ranges, vec![15..19, 2..3]);
+        // Delete 12..17, which cuts into the first.
+        reported.shift(12..17, 0);
+        assert_eq!(reported.push[0].range, 12..14);
     }
 
     #[test]
