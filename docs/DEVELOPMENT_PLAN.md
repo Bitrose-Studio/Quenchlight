@@ -4,7 +4,7 @@
 **Status:** Initial proposal / working document  
 **Product name:** Quenchlight (by Bitrose Studio)  
 **Primary platforms:** Windows and Linux  
-**Core languages:** C++, C# and Rust  
+**Core languages:** C++, C#, Rust and GDScript, with Python next; others through extensions  
 **Primary specialisation:** Game development and native software engineering
 
 > **Naming note:** *Quenchlight* (quenching is the forging step that hardens steel, a nod to Rust and to robustness; "light" for a lean, fast tool) replaces the working names "Bitrose Forge", "Ferrolith" and "Ironvane", all already in use. The product is published by Bitrose Studio. Preliminary checks on 3 December 2026 found: no trademark containing "QUENCHLIGHT" in the WIPO Global Brand Database (which covers UKIPO, EUIPO and USPTO data among others); no brand or product of that name on Google or Bing; no matches on Steam, itch.io or GitHub; the name free on crates.io, npm and PyPI; and `quenchlight.com` and `quenchlight.dev` unregistered. This is not legal clearance. See [ADR 0002](decisions/0002-product-name.md) and complete formal checks before public branding or commercial release.
@@ -32,7 +32,7 @@ The goal is not to recreate every Rider feature immediately. The goal is to buil
 | Area | Direction |
 |---|---|
 | Platforms | Windows and Linux first; macOS considered later |
-| Languages | C++, C# and Rust |
+| Languages | Built in: C++, C#, Rust and GDScript, then Python. Others through language extensions (section 5) |
 | Game engines | Unreal Engine first, then Unity and Godot |
 | Project types | CMake, Cargo, .NET, Unreal, Unity, Godot |
 | UI | Native Rust desktop workbench |
@@ -47,7 +47,7 @@ The goal is not to recreate every Rider feature immediately. The goal is to buil
 
 ### 2.1 Goals
 
-- Provide an editor and project environment that feels productive for professional C++, C# and Rust development.
+- Provide an editor and project environment that feels productive for professional C++, C#, Rust and GDScript development, with Python for engine and pipeline scripting.
 - Make opening, restoring and navigating large projects fast and predictable.
 - Offer Rider-style workflows: Search Everywhere, symbol navigation, inspections, refactoring, debugging, run configurations and integrated tools.
 - Support engine-specific project understanding rather than treating every game project as a generic source folder.
@@ -57,7 +57,8 @@ The goal is not to recreate every Rider feature immediately. The goal is to buil
 
 ### 2.2 Non-goals for the first release
 
-- Reimplementing C++, C# or Rust compiler analysis.
+- Reimplementing compiler or language analysis for any language.
+- Building every language in: languages beyond the built-in set come as extensions.
 - Building proprietary compilers or debugger backends.
 - Matching every Rider feature or inspection in the first public release.
 - Shipping a public extension marketplace before the extension API stabilises.
@@ -155,6 +156,7 @@ Do not make Tree-sitter responsible for semantic analysis. It provides syntax st
               ┌──────────────▼──────────────┐
               │     External Tooling        │
               │ clangd · Roslyn · rust-analyzer │
+              │ Godot editor · basedpyright │
               │ Debug adapters · Compilers  │
               └─────────────────────────────┘
 ```
@@ -211,6 +213,17 @@ If a language server crashes, Quenchlight should restart it where appropriate an
 
 The IDE should implement a reusable LSP client and integrate established servers.
 
+Languages come in tiers. Built-in languages ship with Quenchlight and are tested in CI; the
+rest arrive as extensions through the same client, so adding a language never needs a core
+change.
+
+| Tier | Languages | Why built in |
+|---|---|---|
+| Built in | C++, C#, Rust | The primary languages: Unreal, Unity and .NET, and Rust projects |
+| Built in | GDScript | Godot is a supported project type, and most Godot projects use GDScript |
+| Built in, after the first three | Python | Unreal Editor scripting, build and pipeline scripts, Blender tooling |
+| Extensions | Everything else | Shader languages (HLSL, GLSL, Godot shaders) are likely first |
+
 ### 5.1 C++
 
 **Primary language service:** clangd  
@@ -257,7 +270,60 @@ Required capabilities:
 - Cargo workspace and package discovery.
 - Build profiles, test targets and feature configuration.
 
-### 5.4 Language capability model
+### 5.4 GDScript
+
+**Primary language service:** the language server built into the Godot editor
+**Build system:** Godot (no separate build step)
+
+Required capabilities:
+
+- Diagnostics, completion and hover.
+- Go to definition and symbol search.
+- Awareness of the project's autoloads, classes and scenes, which only Godot itself has.
+
+How it differs from the other servers:
+
+- **The server is the Godot editor.** It listens on TCP (port 6005 by default in Godot 4), not
+  stdio. Quenchlight either connects to a Godot editor the user has open on the project, or
+  starts one headless (`godot --headless --editor --path <project> --lsp-port <port>`) and
+  manages it like any other server process.
+- **The Godot version must match the project.** Find the editor for the project's version
+  (`project.godot`) and say clearly in the UI when none is installed.
+- **Debugging uses Godot's built-in debug adapter**, also over TCP (section 6.2).
+
+Validate the exact command-line flags, ports and supported Godot 4.x versions in POC 4.
+
+### 5.5 Python
+
+**Primary language service:** basedpyright or Pyright (MIT), with ruff (MIT) for linting and
+formatting
+**Runtime:** the project's interpreter or virtual environment
+
+Required capabilities:
+
+- Completion, diagnostics, hover and navigation.
+- Interpreter and virtual-environment discovery.
+- Unreal Editor scripting: use the `unreal.py` stub Unreal generates (Python plugin developer
+  mode) so the `unreal` module completes and type-checks.
+
+Never use Pylance: its licence restricts it to Microsoft's own products, the same problem as the
+Roslyn build in the VS Code C# extension. Pyright needs Node.js; basedpyright bundles it in its
+Python package. Decide which to ship, and how, in a decision record when Phase 2 reaches Python.
+
+### 5.6 Languages as extensions
+
+A language extension declares what a built-in language has in code today:
+
+- File extensions and language ID.
+- A Tree-sitter grammar and highlight queries.
+- The language-server command (stdio or TCP), its settings and how to find it.
+- How to find the workspace root (marker files such as `Cargo.toml` or `project.godot`).
+
+The POC 3 client hard-codes its three servers (`ServerKind`). Before the extension API
+stabilises, turn that into a data-driven language registry that the built-in languages use too,
+so extensions get exactly the same path.
+
+### 5.7 Language capability model
 
 Do not present unsupported features as if they work uniformly. Each language integration should advertise its capabilities and the UI should adapt accordingly. For example, call hierarchy, inlay hints, semantic tokens, code lens and particular refactorings may vary by server version.
 
@@ -289,6 +355,8 @@ Do not commit to a single adapter for every language and platform before testing
 | C++ | LLDB DAP, GDB-compatible adapter, MSVC-compatible debugging path | Windows/Linux support, adapter packaging and licence |
 | Rust | LLDB-based adapter, CodeLLDB or platform-supported alternative | Native toolchain compatibility and variable inspection |
 | C# | .NET-compatible DAP adapter such as netcoredbg or another supported option | Runtime versions, attach/launch, Windows/Linux and maintenance status |
+| GDScript | Godot editor's built-in debug adapter (TCP) | Needs a running Godot editor; versions supported |
+| Python | debugpy (MIT) | Interpreter discovery; attaching to Unreal Editor's Python |
 
 The DAP client should own protocol transport, request correlation, session state and UI events. Adapters remain separate processes.
 
@@ -394,7 +462,7 @@ Initial Godot support should focus on:
 - Running the Godot editor and project executable.
 - Exposing configured run, test and export tasks.
 - Supporting C# projects through the .NET/Roslyn integration where applicable.
-- Allowing GDScript files to be edited as text initially; dedicated GDScript language intelligence can be a later integration.
+- GDScript language intelligence through the Godot editor's language server (section 5.4).
 
 ### 7.6 Generated and ignored files
 
@@ -404,7 +472,8 @@ Apply sensible default exclusions and let users override them. Examples include:
 - Rust: `target`.
 - .NET: `bin`, `obj`.
 - Unity: `Library`, `Temp`, generated build directories.
-- Godot: generated cache/import directories as appropriate.
+- Godot: `.godot` (Godot 4 import cache).
+- Python: `__pycache__`, virtual environments (`.venv`, `venv`).
 
 Do not blindly scan generated directories as source. Some generated metadata may still be needed by a project provider or language service, so exclusions must be context-aware.
 
@@ -634,6 +703,7 @@ Tasks:
 - Text editing with incremental Tree-sitter highlighting.
 - LSP process manager and a minimal client.
 - Connect clangd, Roslyn Language Server and rust-analyzer in small test projects.
+- Connect to Godot's GDScript language server over TCP in a small Godot project.
 - Prototype one DAP adapter on each target OS; establish what is realistic per language.
 - Open and inspect one Unreal project; validate a strategy for compile configuration.
 - Benchmark initial startup, typing responsiveness and memory.
@@ -668,12 +738,14 @@ Tasks:
 - C++/clangd integration.
 - C#/Roslyn integration.
 - Rust/rust-analyzer integration.
+- GDScript integration through the Godot editor.
+- Python integration (basedpyright or Pyright, ruff), including Unreal Editor scripting.
 - Diagnostics, completion, hover and navigation.
 - References, rename and code actions where supported.
 - Formatting and language-specific configuration.
 - Language-server logs, restart and health states.
 
-**Exit criteria:** all three languages provide useful, truthful IDE functionality in representative projects.
+**Exit criteria:** every built-in language provides useful, truthful IDE functionality in representative projects.
 
 ### Phase 3 — Development tools
 
@@ -724,6 +796,7 @@ Tasks:
 Tasks:
 
 - Stable extension API and permission model.
+- Language extensions: grammar, server and workspace-root registration through the language registry (section 5.6).
 - Advanced inspections and refactoring improvements.
 - Advanced debugger and test workflows.
 - Crash reporting and opt-in diagnostics.
@@ -761,6 +834,7 @@ The first useful preview should focus on core editing, language intelligence and
 - Full debugger parity across all languages and operating systems.
 - Advanced Unreal Blueprint/asset navigation.
 - Full Unity and Godot editor bridges.
+- GDScript and Python language intelligence (Phase 2, after the first three languages).
 - Public extension marketplace.
 - Autonomous multi-file AI agents.
 - Large-scale proprietary inspections and refactoring engines.
