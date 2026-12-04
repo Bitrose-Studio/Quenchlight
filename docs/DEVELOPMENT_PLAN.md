@@ -648,6 +648,10 @@ Tasks:
 - Application shell and workbench layout.
 - Project explorer and file navigation.
 - Text buffer, tabs, splits and session restoration.
+- Saving: Ctrl+S, and autosave on by default as in JetBrains IDEs (when the window loses focus,
+  on tab switch, before build or run, and after a short idle), which users can turn off in
+  settings. Reload or warn when a file changes on disk, and keep unsaved edits safe across a
+  crash.
 - Tree-sitter syntax highlighting.
 - Search in files and basic Search Everywhere.
 - Command palette and keyboard shortcuts.

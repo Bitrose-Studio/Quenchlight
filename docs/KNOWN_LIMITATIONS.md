@@ -8,6 +8,8 @@ an IDE.
 - Tool panels are placeholders.
 - Build, Run and Debug in the toolbar are disabled.
 - The theme is always dark; there is no settings UI yet.
+- The editor cannot save files yet. Saving and autosave come in Phase 1. Until then,
+  rust-analyzer only checks what is on disk with `cargo check`.
 - The layout is saved per user, not per project.
 - Verified on Windows 11 and on Linux under WSL2 (Wayland and X11). Under WSL, rendering runs
   on the CPU (llvmpipe); GPU rendering on native Linux has not been measured yet.
