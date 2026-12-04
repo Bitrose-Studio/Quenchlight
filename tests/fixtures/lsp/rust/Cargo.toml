@@ -1,0 +1,8 @@
+[package]
+name = "lsp-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Not part of the Quenchlight workspace.
+[workspace]
