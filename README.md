@@ -1,6 +1,6 @@
 # Quenchlight
 
-**A native Rust IDE for C++, C# and Rust, built for game development.**
+**A native Rust IDE for C++, C#, Rust and GDScript, built for game development.**
 
 Quenchlight is a fast, modular desktop IDE for Windows and Linux. It uses existing language
 tooling (LSP and DAP) and treats game-engine projects, starting with Unreal Engine, as
@@ -25,7 +25,7 @@ first-class workflows. AI features are optional and work with the provider you c
 ```text
 apps/quenchlight/    Desktop binary
 crates/quenchlight-* Core libraries (editor, workspace, LSP, DAP, build, ...)
-integrations/        Language and engine integrations (C++, C#, Rust, Unreal, Unity, Godot)
+integrations/        Language and engine integrations (C++, C#, Rust, GDScript, Python, Unreal, Unity, Godot)
 assets/              Icons, themes and fonts
 tests/               Fixtures, integration and performance tests
 docs/                Plan, architecture, roadmap and decision records
