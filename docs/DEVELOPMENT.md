@@ -23,8 +23,20 @@
 - `QUENCHLIGHT_CONFIG_DIR=<dir>` stores the saved layout in `<dir>` instead of the user config
   directory. Use it for tests, or to start from a clean layout.
 
-Language servers and debug adapters (clangd, Roslyn, rust-analyzer, LLDB and others) are only
-needed for the integrations that use them. The installation steps will be written during Phase 0.
+Language servers are only needed for the languages that use them (ADR 0007). Quenchlight
+finds them in this order: an override variable, `PATH`, then the usual install locations.
+
+| Server | Install | Override |
+|---|---|---|
+| clangd | LLVM, Visual Studio's "C++ Clang tools for Windows" component, or `apt install clangd` | `QUENCHLIGHT_CLANGD` |
+| rust-analyzer | `rustup component add rust-analyzer` (in the workspace, for its pinned toolchain) | `QUENCHLIGHT_RUST_ANALYZER` |
+| Roslyn | The .NET 10 runtime, plus the `roslyn-language-server.<rid>` package from nuget.org unpacked under `%LOCALAPPDATA%\Quenchlight\tools\roslyn\.store\roslyn-language-server\<version>` (Windows), or `dotnet tool install roslyn-language-server --prerelease --tool-path ~/.dotnet/tools` with the .NET 10 SDK | `QUENCHLIGHT_ROSLYN` (the `Microsoft.CodeAnalysis.LanguageServer` executable) |
+
+Do not point `QUENCHLIGHT_ROSLYN` at the copy inside the VS Code C# extension: its licence
+allows it only in VS Code and Visual Studio.
+
+`cargo run --release -p quenchlight-lsp --example lsp_probe` checks all three against the
+fixture projects in `tests/fixtures/lsp`.
 
 ## Commands
 

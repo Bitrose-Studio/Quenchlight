@@ -22,13 +22,13 @@ integrations/                     project providers and language configs (CMake,
 |---|---|---|
 | `quenchlight-app` | Application lifecycle and service composition | stub |
 | `quenchlight-ui` | GPUI workbench shell and UI components (GPUI Kit, see ADR 0004) | POC 1 prototype |
-| `quenchlight-editor` | Cursors, selections, editing operations, view state | stub |
-| `quenchlight-buffer` | Rope text buffer and undo/redo | stub |
-| `quenchlight-syntax` | Tree-sitter parsing and highlighting | stub |
+| `quenchlight-editor` | Cursors, selections, editing operations, view state | POC 2 (ADR 0006) |
+| `quenchlight-buffer` | Rope text buffer and undo/redo | POC 2 (ADR 0005) |
+| `quenchlight-syntax` | Tree-sitter parsing and highlighting | POC 2 (ADR 0006) |
 | `quenchlight-workspace` | Workspace/session lifecycle and restoration | stub |
 | `quenchlight-project-model` | Common project model and provider interface | stub |
 | `quenchlight-language` | Language-service abstractions and capability model | stub |
-| `quenchlight-lsp` | LSP transport, client and sessions | stub |
+| `quenchlight-lsp` | LSP transport, client and sessions | POC 3 (ADR 0007) |
 | `quenchlight-debugger` | Debug model and DAP client | stub |
 | `quenchlight-terminal` | PTY and terminal integration | stub |
 | `quenchlight-build` | Tasks, builds and run configurations | stub |
@@ -38,7 +38,7 @@ integrations/                     project providers and language configs (CMake,
 | `quenchlight-extension-api` | Extension contracts and manifests | stub |
 | `quenchlight-settings` | Preferences, themes, keymaps | stub |
 | `quenchlight-storage` | SQLite state and caches | stub |
-| `quenchlight-process` | External process lifecycle and health | stub |
+| `quenchlight-process` | External process lifecycle and health | POC 3 (ADR 0007) |
 | `quenchlight-platform` | Windows/Linux OS services | stub |
 
 Crates may be merged or split once the Phase 0 prototypes show where the real boundaries are.
