@@ -11,11 +11,12 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, TitleBar, h_flex, v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Subscription, Task,
-    Window, div, px,
+    App, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Render, Styled as _,
+    Subscription, Task, Window, div, px,
 };
 
 use crate::LaunchInfo;
+use crate::language_hub::{HubEvent, LanguageHub};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore};
 use crate::panels::{EditorPanel, ToolKind, ToolPanel};
 
@@ -25,6 +26,7 @@ const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 pub struct Workbench {
     info: LaunchInfo,
     dock: Entity<DockArea>,
+    hub: Option<Entity<LanguageHub>>,
     store: LayoutStore,
     pending_save: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -85,12 +87,32 @@ impl Workbench {
             );
         });
 
-        // Write any pending change before the window goes away.
+        let hub = LanguageHub::global(cx);
+        let mut subscriptions = vec![subscription];
+        if let Some(hub) = &hub {
+            subscriptions.push(cx.observe(hub, |_, _, cx| cx.notify()));
+            subscriptions.push(cx.subscribe_in(
+                hub,
+                window,
+                |this, _, event: &HubEvent, window, cx| {
+                    if let HubEvent::Open { path, range } = event {
+                        this.open_location(path, range.clone(), window, cx);
+                    }
+                },
+            ));
+        }
+
+        // Write any pending change before the window goes away, and stop the
+        // language servers.
         window.on_window_should_close(cx, {
             let dock = dock.clone();
             let store = store.clone();
+            let hub = hub.clone();
             move |_, cx| {
                 save_layout(&dock, &store, cx);
+                if let Some(hub) = &hub {
+                    hub.update(cx, |hub, _| hub.stop_all());
+                }
                 true
             }
         });
@@ -98,10 +120,41 @@ impl Workbench {
         Self {
             info,
             dock,
+            hub,
             store,
             pending_save: None,
-            _subscriptions: vec![subscription],
+            _subscriptions: subscriptions,
         }
+    }
+
+    /// Show `range` in `path`: in its tab if it is open, otherwise in a new one.
+    fn open_location(
+        &mut self,
+        path: &std::path::Path,
+        range: std::ops::Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let existing = self
+            .hub
+            .as_ref()
+            .and_then(|hub| hub.read(cx).find_editor(path));
+        let panel = match existing {
+            Some(panel) => panel,
+            None => EditorPanel::new(path.to_string_lossy().into_owned(), window, cx),
+        };
+        let handle = panel_handle(panel.clone());
+        let id = handle.panel_id(cx);
+        self.dock.update(cx, |area, cx| {
+            if area.panel(id).is_some() {
+                area.select_panel(id, window, cx);
+            } else {
+                area.add_panel_view(handle, DockPlacement::Center, None, window, cx);
+            }
+        });
+        let view = panel.read(cx).view().clone();
+        view.update(cx, |view, cx| view.reveal(range, cx));
+        window.focus(&view.focus_handle(cx), cx);
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
@@ -160,6 +213,12 @@ impl Render for Workbench {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (background, foreground) = (theme.background, theme.foreground);
+        let status = self
+            .hub
+            .as_ref()
+            .map(|hub| hub.read(cx).status_line())
+            .filter(|line| !line.is_empty())
+            .unwrap_or_else(|| "No language servers running".to_owned());
         let toolbar = self.toolbar(cx);
         v_flex()
             .size_full()
@@ -176,14 +235,12 @@ impl Render for Workbench {
                 ),
             )
             .child(div().flex_1().min_h_0().child(self.dock.clone()))
-            .child(
-                StatusBar::new()
-                    .left(div().text_xs().child("No project open"))
-                    .right(div().text_xs().child(format!(
-                        "Quenchlight {} · Phase 0 UI prototype",
-                        self.info.version
-                    ))),
-            )
+            .child(StatusBar::new().left(div().text_xs().child(status)).right(
+                div().text_xs().child(format!(
+                    "Quenchlight {} · Phase 0 UI prototype",
+                    self.info.version
+                )),
+            ))
     }
 }
 

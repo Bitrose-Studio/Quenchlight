@@ -17,3 +17,10 @@ Thumbs.db
 
 # Large or licensed test fixtures are fetched, not committed
 tests/fixtures/**/downloaded/
+
+# Language-server fixture outputs (cargo, dotnet, clangd index)
+tests/fixtures/**/target/
+tests/fixtures/**/bin/
+tests/fixtures/**/obj/
+tests/fixtures/**/.cache/
+tests/fixtures/**/Cargo.lock

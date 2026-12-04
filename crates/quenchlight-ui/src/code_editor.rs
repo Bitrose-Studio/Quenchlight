@@ -8,6 +8,8 @@
 //! preparing and painting each frame, shown in the corner and logged under
 //! the `quenchlight::perf` target.
 
+mod lsp;
+
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
@@ -19,10 +21,13 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement as _, Pixels, Point, Render,
     ScrollEvent, ShapedLine, SharedString, Style, Styled as _, TextAlign, TextRun, UTF16Selection,
-    Window, actions, div, fill, font, point, px, relative, rgb, rgba, size,
+    UnderlineStyle, Window, actions, div, fill, font, point, px, relative, rgb, rgba, size,
 };
 use quenchlight_editor::{Editor, Selection};
+use quenchlight_language::Severity;
 use quenchlight_syntax::{HighlightKind, Language, SyntaxTree};
+
+use crate::language_hub::LanguageHub;
 
 const CONTEXT: &str = "CodeEditor";
 const FONT_SIZE: f32 = 14.;
@@ -68,6 +73,8 @@ actions!(
         Copy,
         Cut,
         Paste,
+        Complete,
+        GoToDefinition,
     ]
 );
 
@@ -114,6 +121,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(primary!("c"), Copy, ctx),
         KeyBinding::new(primary!("x"), Cut, ctx),
         KeyBinding::new(primary!("v"), Paste, ctx),
+        KeyBinding::new("ctrl-space", Complete, ctx),
+        KeyBinding::new("f12", GoToDefinition, ctx),
     ];
     if !cfg!(target_os = "macos") {
         bindings.extend([
@@ -275,6 +284,9 @@ struct LastLayout {
     /// Top-left of the text area, in window coordinates, at scroll offset 0.
     text_origin: Point<Pixels>,
     lines: Vec<VisibleLine>,
+    /// Below the primary cursor, relative to the view: where the completion
+    /// menu opens.
+    cursor_anchor: Option<Point<Pixels>>,
 }
 
 impl LastLayout {
@@ -302,11 +314,21 @@ pub struct CodeEditor {
     selecting: bool,
     layout: LastLayout,
     perf: Perf,
+    /// Language services, when a server handles this file.
+    lsp: Option<lsp::LspLink>,
+    /// Scroll this row to the middle at the next layout.
+    center_row: Option<usize>,
 }
 
 impl CodeEditor {
-    /// An editor for `text`. `path` picks the language.
-    pub fn new(text: &str, path: &Path, cx: &mut Context<Self>) -> Self {
+    /// An editor for `text`. `path` picks the language. With a hub, and when
+    /// `path` is a file on disk, language services are started for it.
+    pub fn new(
+        text: &str,
+        path: &Path,
+        hub: Option<Entity<LanguageHub>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let editor = Editor::new(text);
         let language = Language::from_path(path);
         if language.is_some() && text.len() > MAX_SYNTAX_BYTES {
@@ -338,7 +360,7 @@ impl CodeEditor {
             }
         });
         let uses_tabs = text.lines().take(500).any(|l| l.starts_with('\t'));
-        Self {
+        let mut this = Self {
             focus: cx.focus_handle(),
             editor,
             syntax,
@@ -352,7 +374,13 @@ impl CodeEditor {
             selecting: false,
             layout: LastLayout::default(),
             perf: Perf::default(),
+            lsp: None,
+            center_row: None,
+        };
+        if let Some(hub) = hub {
+            this.attach_language(hub, path, cx);
         }
+        this
     }
 
     fn line_height() -> Pixels {
@@ -385,9 +413,11 @@ impl CodeEditor {
                 tracing::warn!(%err, "syntax update failed; highlighting off");
                 self.syntax = None;
             }
+            self.sync_language(&changes, cx);
             window.notify_text_input_changed(&self.focus);
         }
         window.notify_text_selection_changed(&self.focus);
+        self.update_menu();
         self.autoscroll = true;
         self.reveal_x = true;
         cx.notify();
@@ -508,6 +538,18 @@ impl CodeEditor {
         let Some(offset) = self.offset_at(event.position) else {
             return;
         };
+        let go_to_definition = if cfg!(target_os = "macos") {
+            event.modifiers.platform
+        } else {
+            event.modifiers.control
+        };
+        if go_to_definition && self.lsp.is_some() {
+            self.command(window, cx, |e| {
+                e.set_selections([Selection::cursor(offset)])
+            });
+            self.go_to_definition(cx);
+            return;
+        }
         let primary = self.primary();
         let mut selections = self.editor.selections().to_vec();
         self.command(window, cx, |e| {
@@ -554,6 +596,10 @@ impl CodeEditor {
     fn prepare_scroll(&mut self, height: Pixels) {
         let lh = Self::line_height();
         self.viewport_height = height;
+        if let Some(row) = self.center_row.take() {
+            self.autoscroll = false;
+            self.scroll_y = lh * row as f32 - height / 2.;
+        }
         if self.autoscroll {
             self.autoscroll = false;
             let row = self
@@ -671,6 +717,7 @@ impl EntityInputHandler for CodeEditor {
         self.editor.insert(text);
         self.marked = None;
         self.after_change(window, cx);
+        self.after_typing(text, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -750,6 +797,7 @@ impl Render for CodeEditor {
             };
         }
         let indent = self.indent_unit;
+        let menu = self.render_menu(cx);
         div()
             .id("code-editor")
             .key_context(CONTEXT)
@@ -759,14 +807,36 @@ impl Render for CodeEditor {
             .bg(rgb(0x1E1F22))
             .on_action(on!(Backspace, |e| e.backspace()))
             .on_action(on!(Delete, |e| e.delete()))
-            .on_action(on!(Newline, |e| e.newline()))
+            .on_action(cx.listener(|this, _: &Newline, window, cx| {
+                if this.menu_open() {
+                    this.menu_accept(window, cx);
+                } else {
+                    this.command(window, cx, |e| e.newline());
+                }
+            }))
             .on_action(cx.listener(move |this, _: &Tab, window, cx| {
-                this.command(window, cx, |e| e.insert(indent))
+                if this.menu_open() {
+                    this.menu_accept(window, cx);
+                } else {
+                    this.command(window, cx, |e| e.insert(indent));
+                }
             }))
             .on_action(on!(MoveLeft, |e| e.move_left(false)))
             .on_action(on!(MoveRight, |e| e.move_right(false)))
-            .on_action(on!(MoveUp, |e| e.move_up(false)))
-            .on_action(on!(MoveDown, |e| e.move_down(false)))
+            .on_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                if this.menu_open() {
+                    this.menu_move(-1, cx);
+                } else {
+                    this.command(window, cx, |e| e.move_up(false));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                if this.menu_open() {
+                    this.menu_move(1, cx);
+                } else {
+                    this.command(window, cx, |e| e.move_down(false));
+                }
+            }))
             .on_action(on!(SelectLeft, |e| e.move_left(true)))
             .on_action(on!(SelectRight, |e| e.move_right(true)))
             .on_action(on!(SelectUp, |e| e.move_up(true)))
@@ -778,7 +848,16 @@ impl Render for CodeEditor {
             .on_action(on!(SelectAll, |e| e.select_all()))
             .on_action(on!(AddCursorAbove, |e| e.add_cursor_above()))
             .on_action(on!(AddCursorBelow, |e| e.add_cursor_below()))
-            .on_action(on!(Escape, |e| e.collapse_selections()))
+            .on_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.menu_open() {
+                    this.close_menu();
+                    cx.notify();
+                } else {
+                    this.command(window, cx, |e| e.collapse_selections());
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Complete, _, cx| this.request_completion(cx)))
+            .on_action(cx.listener(|this, _: &GoToDefinition, _, cx| this.go_to_definition(cx)))
             .on_action(on!(Undo, |e| {
                 e.undo();
             }))
@@ -795,7 +874,9 @@ impl Render for CodeEditor {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_scroll(cx.listener(Self::on_scroll))
+            .relative()
             .child(CodeEditorElement { view: cx.entity() })
+            .children(menu)
     }
 }
 
@@ -818,6 +899,8 @@ struct Prepaint {
     quads: Vec<PaintQuad>,
     cursors: Vec<PaintQuad>,
     overlay: Option<(PaintQuad, PaintLine)>,
+    /// The diagnostic message for the cursor position.
+    message: Option<(PaintQuad, PaintLine)>,
     layout: LastLayout,
 }
 
@@ -912,6 +995,33 @@ impl Element for CodeEditorElement {
             }
         }
 
+        // The most severe diagnostic covering each visible byte. An empty
+        // range (a point) underlines the character after it.
+        let mut marks: Vec<Option<Severity>> = vec![None; visible_bytes.len() + 1];
+        let mut error_rows = std::collections::HashSet::new();
+        if let Some(link) = &view.lsp {
+            for diagnostic in &link.diagnostics {
+                let mut range = diagnostic.range.clone();
+                if range.is_empty() {
+                    range.end = buffer.ceil_char_boundary((range.end + 1).min(buffer.len()));
+                }
+                if diagnostic.severity == Severity::Error {
+                    error_rows.insert(buffer.offset_to_point(range.start).row);
+                }
+                let start = range.start.max(visible_bytes.start);
+                let end = range.end.min(visible_bytes.end);
+                for slot in marks
+                    .iter_mut()
+                    .take(end.saturating_sub(visible_bytes.start))
+                    .skip(start.saturating_sub(visible_bytes.start))
+                {
+                    if slot.is_none_or(|s| diagnostic.severity < s) {
+                        *slot = Some(diagnostic.severity);
+                    }
+                }
+            }
+        }
+
         let mut gutter = Vec::new();
         let mut lines = Vec::new();
         let mut layout_lines = Vec::new();
@@ -933,7 +1043,16 @@ impl Element for CodeEditorElement {
                         .copied()
                         .flatten()
                 };
-                if column == text.len() || kind_at(column) != kind_at(run_start) {
+                let mark_at = |c: usize| {
+                    marks
+                        .get(start + c - visible_bytes.start)
+                        .copied()
+                        .flatten()
+                };
+                if column == text.len()
+                    || kind_at(column) != kind_at(run_start)
+                    || mark_at(column) != mark_at(run_start)
+                {
                     if !text.is_char_boundary(column) {
                         continue;
                     }
@@ -942,7 +1061,13 @@ impl Element for CodeEditorElement {
                         .and_then(highlight_color)
                         .unwrap_or(foreground);
                     if len > 0 {
-                        runs.push(run(len, color));
+                        let mut text_run = run(len, color);
+                        text_run.underline = mark_at(run_start).map(|severity| UnderlineStyle {
+                            thickness: px(1.),
+                            color: Some(lsp::severity_color(severity)),
+                            wavy: true,
+                        });
+                        runs.push(text_run);
                     }
                     run_start = column;
                 }
@@ -955,7 +1080,9 @@ impl Element for CodeEditorElement {
             });
 
             let number = (row + 1).to_string();
-            let color = if row == primary_row {
+            let color = if error_rows.contains(&row) {
+                lsp::severity_color(Severity::Error)
+            } else if row == primary_row {
                 gutter_active
             } else {
                 gutter_color
@@ -978,6 +1105,7 @@ impl Element for CodeEditorElement {
         let mut layout = LastLayout {
             text_origin: point(text_origin.x, bounds.top()),
             lines: layout_lines,
+            cursor_anchor: None,
         };
 
         // Horizontal scrolling: keep the primary cursor in view after a command.
@@ -1061,6 +1189,8 @@ impl Element for CodeEditorElement {
                 ));
             }
         }
+        let cursor_anchor = x_at(view.primary().head)
+            .map(|(row, x)| point(x - bounds.left(), y_of(row) + lh - bounds.top()));
         if let Some(marked) = &view.marked
             && let (Some((row, x0)), Some((end_row, x1))) = (x_at(marked.start), x_at(marked.end))
             && row == end_row
@@ -1096,6 +1226,36 @@ impl Element for CodeEditorElement {
             },
         ));
 
+        layout.cursor_anchor = cursor_anchor;
+        let message = view.diagnostic_at_cursor().map(|d| {
+            let text: String = d
+                .message
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(160)
+                .collect();
+            let source = d
+                .source
+                .as_deref()
+                .map(|s| format!("  [{s}]"))
+                .unwrap_or_default();
+            (format!("{text}{source}"), lsp::severity_color(d.severity))
+        });
+        let message = message.map(|(text, color)| {
+            let shaped = shape(text.clone(), &[run(text.len(), color)]);
+            let origin = point(text_origin.x, bounds.bottom() - lh - px(4.));
+            let background = fill(
+                Bounds::new(
+                    point(origin.x - px(6.), origin.y),
+                    size(shaped.width + px(12.), lh),
+                ),
+                rgba(0x1E1F22F0),
+            );
+            (background, PaintLine { origin, shaped })
+        });
+
         let reveal_x = view.reveal_x;
         if reveal_x || scroll_x != view.scroll_x {
             self.view.update(cx, |view, _| {
@@ -1113,6 +1273,7 @@ impl Element for CodeEditorElement {
             quads,
             cursors,
             overlay,
+            message,
             layout,
         }
     }
@@ -1160,6 +1321,12 @@ impl Element for CodeEditorElement {
                     }
                 },
             );
+            if let Some((background, line)) = prepaint.message.take() {
+                window.paint_quad(background);
+                let _ = line
+                    .shaped
+                    .paint(line.origin, lh, TextAlign::Left, None, window, cx);
+            }
             if let Some((background, line)) = prepaint.overlay.take() {
                 window.paint_quad(background);
                 let _ = line

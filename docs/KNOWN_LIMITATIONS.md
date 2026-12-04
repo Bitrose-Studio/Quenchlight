@@ -28,5 +28,24 @@ an IDE.
 - Key bindings are fixed (Ctrl on Windows and Linux, Cmd on macOS). Add cursor: Alt+click,
   Ctrl+Alt+Up/Down or Alt+Shift+Up/Down.
 
+## Language servers (POC 3)
+
+- Quenchlight does not install language servers yet; it uses what is installed (see
+  DEVELOPMENT.md). The Roslyn server needs the .NET 10 runtime and a restored project
+  (`dotnet restore`).
+- clangd needs `compile_commands.json` or `compile_flags.txt` to understand a project. Unreal
+  projects get one with the project model (POC 4).
+- Diagnostics are kept only for open files. Child processes a server starts (Roslyn's build
+  hosts) are not stopped with it.
+- Only diagnostics, completion and go-to-definition are wired; hover, references, rename,
+  formatting and code actions come in Phase 2. There is no Problems list yet: the message for
+  the cursor line shows at the bottom of the editor.
+- Completion inserts plain text: snippet placeholders are dropped, and additional edits (such as
+  an added `use` or `#include`) are not applied.
+- rust-analyzer reports `cargo check` errors when a file is saved; until then an error fixed in
+  the editor stays underlined.
+- Go-to-definition opens files read from disk; it does not yet open files inside a toolchain
+  or SDK read-only.
+
 Add an entry here whenever a feature ships with a known gap, giving the platform, language or
 project type it affects.

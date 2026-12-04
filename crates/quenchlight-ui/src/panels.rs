@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::code_editor::CodeEditor;
+use crate::language_hub::LanguageHub;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::dock::{
     BasePanel, BasePanelView, Panel, PanelEvent, PanelInfo, PanelState, panel_handle,
@@ -148,11 +149,23 @@ impl EditorPanel {
             .file_name()
             .map_or_else(|| file.to_string(), |n| n.to_string_lossy().into_owned())
             .into();
-        cx.new(|cx| Self {
-            view: cx.new(|cx| CodeEditor::new(&text, &path, cx)),
+        let hub = LanguageHub::global(cx);
+        let panel = cx.new(|cx| Self {
+            view: cx.new(|cx| CodeEditor::new(&text, &path, hub.clone(), cx)),
             file,
             title,
-        })
+        });
+        if let Some(hub) = hub
+            && path.is_file()
+        {
+            let weak = panel.downgrade();
+            hub.update(cx, |hub, _| hub.register_editor(&path, weak));
+        }
+        panel
+    }
+
+    pub fn view(&self) -> &Entity<CodeEditor> {
+        &self.view
     }
 }
 

@@ -12,3 +12,7 @@ publish = false
 workspace = true
 
 [dependencies]
+quenchlight-buffer = { path = "../quenchlight-buffer" }
+quenchlight-lsp = { path = "../quenchlight-lsp" }
+quenchlight-process = { path = "../quenchlight-process" }
+tracing.workspace = true
