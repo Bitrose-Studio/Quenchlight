@@ -1,17 +1,17 @@
 //! The panels docked in the workbench.
 //!
-//! These are placeholders for POC 1. They prove that tool windows dock, tab,
-//! resize and persist, and the editor panel provides real text input for
-//! keyboard and IME testing. Real content arrives in later POCs.
+//! Tool windows are placeholders until later POCs. Editor tabs host the code
+//! editor view.
 
+use std::path::Path;
 use std::sync::Arc;
 
+use crate::code_editor::CodeEditor;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::dock::{
     BasePanel, BasePanelView, Panel, PanelEvent, PanelInfo, PanelState, panel_handle,
     register_panel,
 };
-use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
@@ -117,20 +117,41 @@ impl Render for ToolPanel {
 
 const EDITOR_PANEL: &str = "editor";
 
-/// An editor tab. Uses the GPUI Kit code editor so that typing, selection and
-/// IME can be tested; the real editor engine is POC 2.
+/// An editor tab. `file` is a path: an existing file is opened, any other
+/// name shows a sample for its language.
 pub struct EditorPanel {
     file: SharedString,
-    state: Entity<EditorState>,
+    title: SharedString,
+    view: Entity<CodeEditor>,
 }
 
 impl EditorPanel {
-    pub fn new(file: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> Entity<Self> {
+    pub fn new(file: impl Into<SharedString>, _window: &mut Window, cx: &mut App) -> Entity<Self> {
         let file = file.into();
-        let text = sample_text(&file);
+        let path = Path::new(file.as_ref()).to_path_buf();
+        let text = if path.is_file() {
+            match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(err) => {
+                    tracing::warn!(%err, file = %path.display(), "cannot open file");
+                    format!(
+                        "// Cannot open {}: {err}
+",
+                        path.display()
+                    )
+                }
+            }
+        } else {
+            sample_text(&path)
+        };
+        let title = path
+            .file_name()
+            .map_or_else(|| file.to_string(), |n| n.to_string_lossy().into_owned())
+            .into();
         cx.new(|cx| Self {
-            state: cx.new(|cx| EditorState::new(window, cx).default_value(text)),
+            view: cx.new(|cx| CodeEditor::new(&text, &path, cx)),
             file,
+            title,
         })
     }
 }
@@ -149,7 +170,7 @@ impl BasePanel for EditorPanel {
 
 impl Panel for EditorPanel {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.file.clone()
+        self.title.clone()
     }
 
     fn inner_padding(&self, _: &App) -> bool {
@@ -161,24 +182,26 @@ impl EventEmitter<PanelEvent> for EditorPanel {}
 
 impl Focusable for EditorPanel {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.state.focus_handle(cx)
+        self.view.focus_handle(cx)
     }
 }
 
 impl Render for EditorPanel {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .child(Editor::new(&self.state).bordered(false).h_full())
+        div().size_full().child(self.view.clone())
     }
 }
 
-fn sample_text(file: &str) -> String {
-    format!(
-        "// {file}\n// Placeholder buffer for POC 1: type here to test keyboard input,\n\
-         // IME composition (e.g. Japanese or Chinese), selection and scrolling.\n\n\
-         fn main() {{\n    println!(\"Hello from Quenchlight\");\n}}\n"
-    )
+/// Sample text for a tab that is not backed by a file.
+fn sample_text(path: &Path) -> String {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    match ext {
+        "cpp" | "h" => include_str!("samples/Player.cpp").to_owned(),
+        _ => include_str!("samples/main.rs").to_owned(),
+    }
 }
 
 /// Register every panel with the dock so saved layouts can rebuild them.

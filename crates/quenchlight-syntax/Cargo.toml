@@ -12,3 +12,9 @@ publish = false
 workspace = true
 
 [dependencies]
+quenchlight-buffer = { version = "0.0.1", path = "../quenchlight-buffer" }
+tree-sitter = "0.27"
+tree-sitter-c = "0.24.2"
+tree-sitter-c-sharp = "0.24"
+tree-sitter-cpp = "0.23"
+tree-sitter-rust = "0.24"

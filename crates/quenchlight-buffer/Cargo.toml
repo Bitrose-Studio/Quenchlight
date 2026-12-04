@@ -12,3 +12,9 @@ publish = false
 workspace = true
 
 [dependencies]
+ropey = { version = "=2.0.0-beta.1", features = ["metric_utf16"] }
+
+[dev-dependencies]
+ropey1 = { package = "ropey", version = "1.6.1" }
+crop = { version = "0.4.3", features = ["utf16-metric"] }
+fastrand = "2"

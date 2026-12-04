@@ -3,6 +3,7 @@
 //! GPUI (through GPUI Kit) is used only inside this crate, so the UI framework
 //! can be replaced without touching the rest of the workspace.
 
+mod code_editor;
 mod layout_store;
 mod panels;
 mod workbench;
@@ -15,12 +16,14 @@ use gpui_kit::{AppContext as _, WindowBounds, WindowOptions, px, size};
 pub use layout_store::LayoutStore;
 
 /// What the application tells the UI at launch.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct LaunchInfo {
     /// When the process started, for startup timing.
     pub started: Instant,
     /// The application version shown in the UI.
     pub version: &'static str,
+    /// Files to open in editor tabs, from the command line.
+    pub files: Vec<std::path::PathBuf>,
 }
 
 /// Open the main window and run the UI event loop until the app quits.
@@ -32,6 +35,7 @@ pub fn run(info: LaunchInfo) {
             // IDEs default to a dark theme; a theme setting arrives with quenchlight-settings.
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             panels::register(cx);
+            code_editor::init(cx);
 
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),
