@@ -5330,6 +5330,11 @@ dependencies = [
 [[package]]
 name = "quenchlight-build"
 version = "0.0.1"
+dependencies = [
+ "quenchlight-process",
+ "quenchlight-project-model",
+ "tracing",
+]
 
 [[package]]
 name = "quenchlight-debugger"
@@ -5384,6 +5389,11 @@ dependencies = [
 [[package]]
 name = "quenchlight-project-model"
 version = "0.0.1"
+dependencies = [
+ "quenchlight-process",
+ "serde_json",
+ "tracing",
+]
 
 [[package]]
 name = "quenchlight-search"
@@ -5420,8 +5430,10 @@ dependencies = [
  "directories",
  "gpui-kit",
  "quenchlight-buffer",
+ "quenchlight-build",
  "quenchlight-editor",
  "quenchlight-language",
+ "quenchlight-project-model",
  "quenchlight-syntax",
  "serde_json",
  "tracing",

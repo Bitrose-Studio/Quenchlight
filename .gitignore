@@ -24,3 +24,11 @@ tests/fixtures/**/bin/
 tests/fixtures/**/obj/
 tests/fixtures/**/.cache/
 tests/fixtures/**/Cargo.lock
+
+# Project-model fixture outputs (CMake, Godot, Unreal)
+tests/fixtures/**/build/
+tests/fixtures/**/.godot/
+tests/fixtures/**/Binaries/
+tests/fixtures/**/Intermediate/
+tests/fixtures/**/Saved/
+tests/fixtures/**/compile_commands.json
