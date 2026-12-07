@@ -76,6 +76,11 @@ pub fn find_root(kind: ServerKind, file: &Path) -> Option<PathBuf> {
             .find(|dir| has_extension(dir, &["sln", "slnx"]))
             .or_else(|| ancestors.iter().find(|dir| has_extension(dir, &["csproj"])))
             .map(|dir| dir.to_path_buf()),
+        // The Godot editor serves one project: the folder with project.godot.
+        ServerKind::Godot => ancestors
+            .iter()
+            .find(|dir| has(dir, "project.godot"))
+            .map(|dir| dir.to_path_buf()),
     }
 }
 
@@ -103,6 +108,9 @@ mod tests {
         let root =
             find_root(ServerKind::RustAnalyzer, &f.join("rust/src/main.rs")).expect("rs root");
         assert!(same(&root, &f.join("rust")));
+        let godot = f.join("../project/godot");
+        let root = find_root(ServerKind::Godot, &godot.join("scripts/probe.gd")).expect("gd root");
+        assert!(same(&root, &godot));
     }
 
     #[test]
