@@ -1,5 +1,9 @@
 //! Quenchlight desktop entry point.
+//!
+//! `quenchlight [folder] [file...]`: a folder argument opens that project
+//! (the first one, if several are given); file arguments open in editor tabs.
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 fn main() {
@@ -14,9 +18,22 @@ fn main() {
 
     tracing::info!(version = quenchlight_app::VERSION, "starting Quenchlight");
 
+    let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .partition(|path| path.is_dir());
+    if folders.len() > 1 {
+        tracing::warn!("several folders given; opening only the first");
+    }
+    let project = folders
+        .into_iter()
+        .next()
+        .map(|folder| std::path::absolute(&folder).unwrap_or(folder));
+
     quenchlight_ui::run(quenchlight_ui::LaunchInfo {
         started,
         version: quenchlight_app::VERSION,
-        files: std::env::args_os().skip(1).map(Into::into).collect(),
+        files,
+        project,
     });
 }

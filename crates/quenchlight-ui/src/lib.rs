@@ -7,6 +7,8 @@ mod code_editor;
 mod language_hub;
 mod layout_store;
 mod panels;
+mod project_hub;
+mod project_panels;
 mod workbench;
 
 use std::time::Instant;
@@ -25,6 +27,8 @@ pub struct LaunchInfo {
     pub version: &'static str,
     /// Files to open in editor tabs, from the command line.
     pub files: Vec<std::path::PathBuf>,
+    /// The project folder to open, from the command line.
+    pub project: Option<std::path::PathBuf>,
 }
 
 /// Open the main window and run the UI event loop until the app quits.
@@ -38,6 +42,7 @@ pub fn run(info: LaunchInfo) {
             panels::register(cx);
             code_editor::init(cx);
             language_hub::LanguageHub::init(cx);
+            project_hub::ProjectHub::init(info.project.clone(), cx);
 
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),

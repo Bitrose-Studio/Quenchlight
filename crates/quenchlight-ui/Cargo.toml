@@ -18,5 +18,7 @@ quenchlight-editor = { version = "0.0.1", path = "../quenchlight-editor" }
 quenchlight-syntax = { version = "0.0.1", path = "../quenchlight-syntax" }
 quenchlight-buffer = { version = "0.0.1", path = "../quenchlight-buffer" }
 quenchlight-language = { version = "0.0.1", path = "../quenchlight-language" }
+quenchlight-project-model = { version = "0.0.1", path = "../quenchlight-project-model" }
+quenchlight-build = { version = "0.0.1", path = "../quenchlight-build" }
 serde_json = "1"
 tracing.workspace = true
