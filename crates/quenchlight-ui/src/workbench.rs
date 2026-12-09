@@ -11,8 +11,8 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, TitleBar, h_flex, v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Render, Styled as _,
-    Subscription, Task, Window, div, px,
+    App, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Styled as _, Subscription, Task, Window, div, px,
 };
 
 use crate::LaunchInfo;
@@ -233,7 +233,11 @@ impl Workbench {
             }
             None => action("build", "Build"),
         };
+        // `occlude` keeps the title bar's drag area out of the hit test under
+        // the toolbar. Without it, Windows answers a press on a button as a
+        // caption hit: the window moves and the button never gets the click.
         h_flex()
+            .occlude()
             .gap_1()
             .child(build)
             .child(action("run", "Run"))
