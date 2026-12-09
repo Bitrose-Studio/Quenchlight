@@ -11,14 +11,15 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, TitleBar, h_flex, v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Render, Styled as _,
-    Subscription, Task, Window, div, px,
+    App, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Styled as _, Subscription, Task, Window, div, px,
 };
 
 use crate::LaunchInfo;
 use crate::language_hub::{HubEvent, LanguageHub};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore};
 use crate::panels::{EditorPanel, ToolKind, ToolPanel};
+use crate::project_hub::ProjectHub;
 
 /// How long the layout must be unchanged before it is written to disk.
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -27,6 +28,7 @@ pub struct Workbench {
     info: LaunchInfo,
     dock: Entity<DockArea>,
     hub: Option<Entity<LanguageHub>>,
+    projects: Option<Entity<ProjectHub>>,
     store: LayoutStore,
     pending_save: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -89,6 +91,10 @@ impl Workbench {
 
         let hub = LanguageHub::global(cx);
         let mut subscriptions = vec![subscription];
+        let projects = ProjectHub::global(cx);
+        if let Some(projects) = &projects {
+            subscriptions.push(cx.observe(projects, |_, _, cx| cx.notify()));
+        }
         if let Some(hub) = &hub {
             subscriptions.push(cx.observe(hub, |_, _, cx| cx.notify()));
             subscriptions.push(cx.subscribe_in(
@@ -103,15 +109,19 @@ impl Workbench {
         }
 
         // Write any pending change before the window goes away, and stop the
-        // language servers.
+        // language servers and any running task.
         window.on_window_should_close(cx, {
             let dock = dock.clone();
             let store = store.clone();
             let hub = hub.clone();
+            let projects = projects.clone();
             move |_, cx| {
                 save_layout(&dock, &store, cx);
                 if let Some(hub) = &hub {
                     hub.update(cx, |hub, _| hub.stop_all());
+                }
+                if let Some(projects) = &projects {
+                    projects.update(cx, |projects, _| projects.cancel());
                 }
                 true
             }
@@ -121,6 +131,7 @@ impl Workbench {
             info,
             dock,
             hub,
+            projects,
             store,
             pending_save: None,
             _subscriptions: subscriptions,
@@ -193,13 +204,42 @@ impl Workbench {
                     cx.listener(move |this, _, window, cx| this.toggle_dock(placement, window, cx)),
                 )
         };
-        // Build, Run and Debug are visual placeholders until Phase 3.
+        // Run and Debug are visual placeholders until Phase 3.
         let action = |id: &'static str, label: &'static str| {
             Button::new(id).ghost().xsmall().label(label).disabled(true)
         };
+        let build = match &self.projects {
+            Some(hub) => {
+                let state = hub.read(cx);
+                let task = state.default_build().cloned();
+                let tooltip = match (&task, state.running_label()) {
+                    (_, Some(running)) => format!("Running: {running}"),
+                    (Some(task), None) => task.label.clone(),
+                    (None, None) => "No project with a build task is open".to_owned(),
+                };
+                let enabled = task.is_some() && !state.is_running();
+                let hub = hub.clone();
+                Button::new("build")
+                    .ghost()
+                    .xsmall()
+                    .label("Build")
+                    .tooltip(tooltip)
+                    .disabled(!enabled)
+                    .on_click(move |_, _, cx| {
+                        if let Some(task) = &task {
+                            hub.update(cx, |hub, cx| hub.run(task, cx));
+                        }
+                    })
+            }
+            None => action("build", "Build"),
+        };
+        // `occlude` keeps the title bar's drag area out of the hit test under
+        // the toolbar. Without it, Windows answers a press on a button as a
+        // caption hit: the window moves and the button never gets the click.
         h_flex()
+            .occlude()
             .gap_1()
-            .child(action("build", "Build"))
+            .child(build)
             .child(action("run", "Run"))
             .child(action("debug", "Debug"))
             .child(div().w(px(12.)))

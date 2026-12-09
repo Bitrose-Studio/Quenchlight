@@ -7,10 +7,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::io;
+use std::io::{self, BufRead, BufReader, Read};
+use std::net::SocketAddr;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -26,7 +28,34 @@ use serde_json::{Value, json};
 
 use crate::client::{Connection, Incoming, PendingRequest, RequestError, RequestHandler, codes};
 use crate::document::{Document, PositionEncoding};
-use crate::server::ServerKind;
+use crate::server::{ServerKind, Transport};
+use crate::tcp;
+
+/// Copy a server's stdout into its log line by line, and set `exited` when
+/// the pipe closes (the process ended).
+fn drain_to_log(stdout: impl Read + Send + 'static, log: Arc<LogBuffer>, exited: Arc<AtomicBool>) {
+    let spawned = std::thread::Builder::new()
+        .name("lsp-stdout".into())
+        .spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut bytes = Vec::new();
+            loop {
+                bytes.clear();
+                match reader.read_until(b'\n', &mut bytes) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => log.push(
+                        String::from_utf8_lossy(&bytes)
+                            .trim_end_matches(['\r', '\n'])
+                            .to_owned(),
+                    ),
+                }
+            }
+            exited.store(true, Ordering::SeqCst);
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(target: "quenchlight::lsp", "no stdout reader: {error}");
+    }
+}
 
 /// What a session needs to start a server.
 #[derive(Debug, Clone)]
@@ -41,6 +70,10 @@ pub struct SessionConfig {
     pub restart: RestartPolicy,
     /// How long to wait for `initialize` before treating the start as failed.
     pub init_timeout: Duration,
+    /// For a TCP server (Godot): connect to a server already listening on
+    /// this port, such as the Godot editor the user has open, instead of
+    /// starting one. `program` is then not run.
+    pub attach_port: Option<u16>,
 }
 
 impl SessionConfig {
@@ -56,6 +89,7 @@ impl SessionConfig {
             log_dir,
             restart: RestartPolicy::default(),
             init_timeout: Duration::from_secs(120),
+            attach_port: None,
         }
     }
 }
@@ -228,25 +262,55 @@ impl Session {
         if let Err(error) = std::fs::create_dir_all(&self.config.log_dir) {
             tracing::warn!(target: "quenchlight::lsp", "{kind}: no log directory: {error}");
         }
-        let spec = kind.process_spec(
+        let mut spec = kind.process_spec(
             &self.config.program,
             &self.config.root,
             &self.config.log_dir,
         );
-        let mut process = ManagedProcess::spawn(kind.name(), &spec)?;
-        let stdin = process
-            .take_stdin()
-            .ok_or_else(|| io::Error::other("server has no stdin"))?;
-        let stdout = process
-            .take_stdout()
-            .ok_or_else(|| io::Error::other("server has no stdout"))?;
-        self.logs.push(process.log());
-        if self.logs.len() > 4 {
-            self.logs.remove(0);
+        let (process, connection, incoming) = match kind.transport() {
+            Transport::Stdio => {
+                let mut process = ManagedProcess::spawn(kind.name(), &spec)?;
+                let stdin = process
+                    .take_stdin()
+                    .ok_or_else(|| io::Error::other("server has no stdin"))?;
+                let stdout = process
+                    .take_stdout()
+                    .ok_or_else(|| io::Error::other("server has no stdout"))?;
+                let (connection, incoming) =
+                    Connection::start(kind.name(), stdout, stdin, server_request_handler());
+                (Some(process), connection, incoming)
+            }
+            Transport::Tcp => {
+                let (process, port, exited) = match self.config.attach_port {
+                    Some(port) => (None, port, Arc::new(AtomicBool::new(false))),
+                    None => {
+                        let port = tcp::free_port()?;
+                        spec = spec.arg("--lsp-port").arg(port.to_string());
+                        let mut process = ManagedProcess::spawn(kind.name(), &spec)?;
+                        // The server talks over the socket; its stdout is a
+                        // log, and must be read so the pipe never fills up.
+                        let exited = Arc::new(AtomicBool::new(false));
+                        if let Some(stdout) = process.take_stdout() {
+                            drain_to_log(stdout, process.log(), exited.clone());
+                        }
+                        (Some(process), port, exited)
+                    }
+                };
+                let address = SocketAddr::from(([127, 0, 0, 1], port));
+                let (reader, writer) = tcp::connect(address, self.config.init_timeout, move || {
+                    exited.load(Ordering::SeqCst)
+                });
+                let (connection, incoming) =
+                    Connection::start(kind.name(), reader, writer, server_request_handler());
+                (process, connection, incoming)
+            }
+        };
+        if let Some(process) = &process {
+            self.logs.push(process.log());
+            if self.logs.len() > 4 {
+                self.logs.remove(0);
+            }
         }
-
-        let (connection, incoming) =
-            Connection::start(kind.name(), stdout, stdin, server_request_handler());
         let root_uri = path_to_uri(&self.config.root);
         let root_name = self
             .config
@@ -265,7 +329,7 @@ impl Session {
         self.initialize = Some(connection.request_raw("initialize", params));
         self.connection = Some(connection);
         self.incoming = Some(incoming);
-        self.process = Some(process);
+        self.process = process;
         self.started = Instant::now();
         self.state = SessionState::Starting;
         self.capabilities = None;
@@ -716,6 +780,14 @@ impl Session {
                 };
                 if let Some(path) = uri_to_path(&params.uri) {
                     self.store_diagnostics(&path, params.diagnostics, Channel::Push);
+                    // Report an open document under the path the caller
+                    // opened it with, as pull diagnostics do: the server's
+                    // spelling can differ (`..` resolved, drive-letter case).
+                    let path = self
+                        .documents
+                        .get(&key(&path))
+                        .map(|(original, _)| original.clone())
+                        .unwrap_or(path);
                     events.push(SessionEvent::Diagnostics { path });
                 }
             }
@@ -1107,7 +1179,21 @@ fn uri_string(path: &Path) -> String {
 }
 
 pub fn uri_to_path(uri: &Uri) -> Option<PathBuf> {
-    url::Url::parse(uri.as_str()).ok()?.to_file_path().ok()
+    let url = url::Url::parse(uri.as_str()).ok()?;
+    if let Ok(path) = url.to_file_path() {
+        return Some(path);
+    }
+    // Godot encodes the drive colon: `file:///E%3A/p/a.gd`. The URI is valid,
+    // but `to_file_path` expects `E:`.
+    let text = uri.as_str();
+    let rest = text.strip_prefix("file:///")?;
+    let drive = rest.get(..1)?;
+    let encoded = rest.get(1..4)?;
+    if drive.chars().all(|c| c.is_ascii_alphabetic()) && encoded.eq_ignore_ascii_case("%3A") {
+        let fixed = format!("file:///{drive}:{}", &rest[4..]);
+        return url::Url::parse(&fixed).ok()?.to_file_path().ok();
+    }
+    None
 }
 
 /// How a server delivered diagnostics.
@@ -1219,5 +1305,18 @@ mod tests {
         let uri = path_to_uri(&path).expect("uri");
         assert!(uri.as_str().starts_with("file:///"));
         assert_eq!(key(&uri_to_path(&uri).expect("path")), key(&path));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn encoded_drive_colon() {
+        // As Godot writes it.
+        let uri: Uri = "file:///E%3A/Dev/game/scripts/a%20b.gd"
+            .parse()
+            .expect("uri");
+        assert_eq!(
+            uri_to_path(&uri),
+            Some(PathBuf::from(r"E:\Dev\game\scripts\a b.gd"))
+        );
     }
 }

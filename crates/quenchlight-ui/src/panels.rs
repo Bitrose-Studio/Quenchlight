@@ -1,6 +1,7 @@
 //! The panels docked in the workbench.
 //!
-//! Tool windows are placeholders until later POCs. Editor tabs host the code
+//! The Project and Build tool windows show the open project (POC 4); the
+//! others are placeholders until later phases. Editor tabs host the code
 //! editor view.
 
 use std::path::Path;
@@ -8,6 +9,8 @@ use std::sync::Arc;
 
 use crate::code_editor::CodeEditor;
 use crate::language_hub::LanguageHub;
+use crate::project_hub::ProjectHub;
+use crate::project_panels;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::dock::{
     BasePanel, BasePanelView, Panel, PanelEvent, PanelInfo, PanelState, panel_handle,
@@ -16,7 +19,7 @@ use gpui_kit::component::dock::{
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    ParentElement as _, Render, SharedString, Styled as _, Window, div,
+    ParentElement as _, Render, ScrollHandle, SharedString, Styled as _, Subscription, Window, div,
 };
 
 /// A tool window around the editor area.
@@ -61,26 +64,41 @@ impl ToolKind {
 
     fn placeholder(self) -> &'static str {
         match self {
-            ToolKind::Project => "Project explorer: files, targets and modules (POC 4).",
+            ToolKind::Project => "Project explorer: files, targets and modules.",
             ToolKind::Terminal => "Integrated terminal (Phase 3).",
-            ToolKind::Build => "Build output (Phase 3).",
+            ToolKind::Build => "Build output.",
             ToolKind::Problems => "Diagnostics from language servers and builds (Phase 2).",
             ToolKind::Assistant => "Optional AI assistant (Phase 5).",
         }
     }
 }
 
-/// A placeholder tool window.
+/// A tool window. Project and Build show the [`ProjectHub`]; the others are
+/// placeholders until their phase.
 pub struct ToolPanel {
     kind: ToolKind,
     focus: FocusHandle,
+    hub: Option<Entity<ProjectHub>>,
+    scroll: ScrollHandle,
+    /// Output lines seen at the last render, to follow new output.
+    seen_lines: usize,
+    _observe: Option<Subscription>,
 }
 
 impl ToolPanel {
     pub fn new(kind: ToolKind, cx: &mut App) -> Entity<Self> {
+        let hub = matches!(kind, ToolKind::Project | ToolKind::Build)
+            .then(|| ProjectHub::global(cx))
+            .flatten();
         cx.new(|cx| Self {
             kind,
             focus: cx.focus_handle(),
+            _observe: hub
+                .as_ref()
+                .map(|hub| cx.observe(hub, |_, _, cx| cx.notify())),
+            hub,
+            scroll: ScrollHandle::new(),
+            seen_lines: 0,
         })
     }
 }
@@ -107,12 +125,24 @@ impl Focusable for ToolPanel {
 
 impl Render for ToolPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .size_full()
-            .p_2()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(self.kind.placeholder())
+        match (&self.hub, self.kind) {
+            (Some(hub), ToolKind::Project) => project_panels::project_view(hub, cx),
+            (Some(hub), ToolKind::Build) => {
+                let lines = hub.read(cx).output().len();
+                if lines != self.seen_lines {
+                    self.seen_lines = lines;
+                    self.scroll.scroll_to_bottom();
+                }
+                project_panels::build_view(hub, &self.scroll, cx)
+            }
+            _ => v_flex()
+                .size_full()
+                .p_2()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(self.kind.placeholder())
+                .into_any_element(),
+        }
     }
 }
 

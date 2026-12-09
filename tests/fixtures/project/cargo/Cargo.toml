@@ -1,0 +1,4 @@
+# Its own workspace, so it is not part of Quenchlight's.
+[workspace]
+resolver = "3"
+members = ["crates/*"]

@@ -12,3 +12,6 @@ publish = false
 workspace = true
 
 [dependencies]
+quenchlight-process = { path = "../quenchlight-process" }
+serde_json = "1"
+tracing.workspace = true

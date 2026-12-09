@@ -4,10 +4,13 @@
 //! that talk over pipes. This crate owns the parts they share: starting a
 //! process without a console window, keeping its stderr as a log, reporting
 //! whether it is still alive, stopping it, and deciding whether a crashed
-//! process may be started again.
+//! process may be started again. Commands that run to completion (builds,
+//! `cargo metadata`) go through [`run`] instead, which streams their output and
+//! can be cancelled.
 
 mod log;
 mod restart;
+mod run;
 
 use std::ffi::OsString;
 use std::fmt;
@@ -19,6 +22,7 @@ use std::time::{Duration, Instant};
 
 pub use crate::log::{LogBuffer, LogLine};
 pub use crate::restart::{RestartDecision, RestartPolicy, RestartTracker};
+pub use crate::run::{CancelToken, Captured, Outcome, RunResult, Stream, run, run_captured};
 
 /// What to run.
 #[derive(Debug, Clone, PartialEq, Eq)]

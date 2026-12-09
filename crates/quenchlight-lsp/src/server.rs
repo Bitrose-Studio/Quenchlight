@@ -17,13 +17,29 @@ pub enum ServerKind {
     Roslyn,
     /// Rust.
     RustAnalyzer,
+    /// GDScript: the language server inside the Godot editor, over TCP.
+    Godot,
 }
 
+/// How Quenchlight talks to a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    /// The server's stdin and stdout.
+    Stdio,
+    /// A TCP port on the loopback interface (Godot).
+    Tcp,
+}
+
+/// The port the Godot 4 editor's language server listens on unless told
+/// otherwise (Editor Settings > Network > Language Server).
+pub const GODOT_DEFAULT_PORT: u16 = 6005;
+
 impl ServerKind {
-    pub const ALL: [ServerKind; 3] = [
+    pub const ALL: [ServerKind; 4] = [
         ServerKind::Clangd,
         ServerKind::Roslyn,
         ServerKind::RustAnalyzer,
+        ServerKind::Godot,
     ];
 
     pub fn name(self) -> &'static str {
@@ -31,6 +47,14 @@ impl ServerKind {
             ServerKind::Clangd => "clangd",
             ServerKind::Roslyn => "roslyn",
             ServerKind::RustAnalyzer => "rust-analyzer",
+            ServerKind::Godot => "godot",
+        }
+    }
+
+    pub fn transport(self) -> Transport {
+        match self {
+            ServerKind::Godot => Transport::Tcp,
+            _ => Transport::Stdio,
         }
     }
 
@@ -43,6 +67,7 @@ impl ServerKind {
             }
             "cs" => Some(ServerKind::Roslyn),
             "rs" => Some(ServerKind::RustAnalyzer),
+            "gd" => Some(ServerKind::Godot),
             _ => None,
         }
     }
@@ -56,6 +81,7 @@ impl ServerKind {
             },
             ServerKind::Roslyn => "csharp",
             ServerKind::RustAnalyzer => "rust",
+            ServerKind::Godot => "gdscript",
         }
     }
 
@@ -65,6 +91,7 @@ impl ServerKind {
             ServerKind::Clangd => "QUENCHLIGHT_CLANGD",
             ServerKind::Roslyn => "QUENCHLIGHT_ROSLYN",
             ServerKind::RustAnalyzer => "QUENCHLIGHT_RUST_ANALYZER",
+            ServerKind::Godot => "QUENCHLIGHT_GODOT",
         }
     }
 
@@ -103,6 +130,11 @@ impl ServerKind {
             ServerKind::Roslyn => {
                 find_on_path("Microsoft.CodeAnalysis.LanguageServer").or_else(find_roslyn_installs)
             }
+            // The project model picks the editor whose version matches the
+            // project; this is the fallback when nothing else says.
+            ServerKind::Godot => find_on_path("godot")
+                .or_else(|| find_on_path("godot4"))
+                .or_else(find_godot_installs),
         };
         found.ok_or_else(|| LocateError {
             kind: self,
@@ -138,6 +170,12 @@ impl ServerKind {
                 args.push(log_dir.as_os_str().to_owned());
                 spec.args(args)
             }
+            // A headless editor for the project; the session appends
+            // `--lsp-port <port>`. Godot must be able to write the project's
+            // `.godot` import cache.
+            ServerKind::Godot => spec
+                .args(["--headless", "--editor", "--path"])
+                .arg(root.as_os_str()),
         }
     }
 
@@ -151,7 +189,7 @@ impl ServerKind {
                 "cargo": { "targetDir": true },
                 "checkOnSave": true,
             }),
-            ServerKind::Roslyn => Value::Null,
+            ServerKind::Roslyn | ServerKind::Godot => Value::Null,
         }
     }
 }
@@ -290,6 +328,38 @@ fn find_roslyn_installs() -> Option<PathBuf> {
         .find_map(|store| find_file(&store, exe, 8))
 }
 
+/// The newest Godot unpacked under Program Files (`Godot_v4.7.2-stable\
+/// Godot_v4.7.2-stable_win64_console.exe`). The console variant keeps stdout
+/// attached, which a headless editor needs.
+fn find_godot_installs() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let base = std::env::var_os("ProgramFiles")?;
+    sorted_subdirs(Path::new(&base))
+        .iter()
+        .rev()
+        .filter(|dir| {
+            dir.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.to_ascii_lowercase().starts_with("godot"))
+        })
+        .find_map(|dir| {
+            let mut exes: Vec<PathBuf> = std::fs::read_dir(dir)
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with("_console.exe"))
+                })
+                .collect();
+            exes.sort();
+            exes.pop()
+        })
+}
+
 /// The newest-version match for `name` under `dir`, at most `depth` levels down.
 fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
     let candidate = dir.join(name);
@@ -330,6 +400,25 @@ mod tests {
         assert_eq!(ServerKind::for_path(Path::new("README.md")), None);
         assert_eq!(ServerKind::Clangd.language_id(Path::new("x.c")), "c");
         assert_eq!(ServerKind::Clangd.language_id(Path::new("x.h")), "cpp");
+        assert_eq!(
+            ServerKind::for_path(Path::new("scripts/player.gd")),
+            Some(ServerKind::Godot)
+        );
+        assert_eq!(ServerKind::Godot.language_id(Path::new("a.gd")), "gdscript");
+        assert_eq!(ServerKind::Godot.transport(), Transport::Tcp);
+        assert_eq!(ServerKind::Clangd.transport(), Transport::Stdio);
+    }
+
+    #[test]
+    fn godot_starts_a_headless_editor_for_the_project() {
+        let spec =
+            ServerKind::Godot.process_spec(Path::new("godot"), Path::new("/p"), Path::new("/logs"));
+        let args: Vec<String> = spec
+            .args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, ["--headless", "--editor", "--path", "/p"]);
     }
 
     #[test]

@@ -12,3 +12,6 @@ publish = false
 workspace = true
 
 [dependencies]
+quenchlight-process = { path = "../quenchlight-process" }
+quenchlight-project-model = { path = "../quenchlight-project-model" }
+tracing.workspace = true

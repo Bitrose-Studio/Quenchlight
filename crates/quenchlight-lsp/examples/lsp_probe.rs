@@ -1,7 +1,7 @@
 //! Runs one scenario against each language server and prints timings.
 //!
 //! ```text
-//! cargo run --release -p quenchlight-lsp --example lsp_probe [clangd|roslyn|rust-analyzer ...]
+//! cargo run --release -p quenchlight-lsp --example lsp_probe [clangd|roslyn|rust-analyzer|godot ...]
 //! ```
 //!
 //! For each server, on the fixture project in `tests/fixtures/lsp`: start,
@@ -149,6 +149,8 @@ struct Fixture {
     definition_file: &'static str,
     greet: &'static str,
     member_access: &'static str,
+    /// Indentation for a new line in a function body.
+    indent: &'static str,
 }
 
 fn fixture(kind: ServerKind, fixtures: &Path) -> Fixture {
@@ -159,6 +161,7 @@ fn fixture(kind: ServerKind, fixtures: &Path) -> Fixture {
             definition_file: "greeter.h",
             greet: "greet(2)",
             member_access: "greeter.",
+            indent: "    ",
         },
         ServerKind::Roslyn => Fixture {
             root: fixtures.join("csharp"),
@@ -166,6 +169,7 @@ fn fixture(kind: ServerKind, fixtures: &Path) -> Fixture {
             definition_file: "Greeter.cs",
             greet: "Greet(2)",
             member_access: "greeter.",
+            indent: "    ",
         },
         ServerKind::RustAnalyzer => Fixture {
             root: fixtures.join("rust"),
@@ -173,7 +177,21 @@ fn fixture(kind: ServerKind, fixtures: &Path) -> Fixture {
             definition_file: "greeter.rs",
             greet: "greet(2)",
             member_access: "greeter.",
+            indent: "    ",
         },
+        // The Godot project fixture; scripts/probe.gd is not used by any
+        // scene, so the deliberate error does not stop the project running.
+        ServerKind::Godot => {
+            let root = fixtures.join("..").join("project").join("godot");
+            Fixture {
+                main: root.join("scripts").join("probe.gd"),
+                root,
+                definition_file: "greeter.gd",
+                greet: "greet(\"probe\")",
+                member_access: "greeter.",
+                indent: "\t",
+            }
+        }
     }
 }
 
@@ -255,7 +273,7 @@ fn probe(kind: ServerKind, fixtures: &Path) -> Result<String, String> {
     let line_start = find(&original, fx.greet)?;
     let line_start = original[..line_start].rfind('\n').map_or(0, |i| i + 1);
     let next_line = line_start + original[line_start..].find('\n').ok_or("no line end")? + 1;
-    let inserted = format!("    {}\n", fx.member_access);
+    let inserted = format!("{}{}\n", fx.indent, fx.member_access);
     session.change(&fx.main, &[(next_line..next_line, inserted.clone())]);
     let cursor = next_line + inserted.len() - 1;
     let start = Instant::now();
@@ -386,10 +404,13 @@ fn server_version(kind: ServerKind, program: &Path) -> String {
             .unwrap_or(line)
             .to_owned(),
         ServerKind::Roslyn => line.split('+').next().unwrap_or(line).to_owned(),
+        // 4.7.2.stable.official.ed1daf0bf
+        ServerKind::Godot => line.split(".stable").next().unwrap_or(line).to_owned(),
     }
 }
 
-/// Private memory of a process, for the summary table (Windows only).
+/// Private memory of a process and its children, for the summary table
+/// (Windows only).
 fn process_memory_mb(pid: u32) -> Option<u64> {
     if !cfg!(windows) {
         return None;
@@ -398,7 +419,11 @@ fn process_memory_mb(pid: u32) -> Option<u64> {
         .args([
             "-NoProfile",
             "-Command",
-            &format!("(Get-Process -Id {pid}).PrivateMemorySize64"),
+            // The process and its direct children: Godot's `_console.exe` is a
+            // small wrapper that runs the editor as a child.
+            &format!(
+                "((@({pid}) + (Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId) | ForEach-Object {{ (Get-Process -Id $_).PrivateMemorySize64 }} | Measure-Object -Sum).Sum"
+            ),
         ])
         .output()
         .ok()?;
