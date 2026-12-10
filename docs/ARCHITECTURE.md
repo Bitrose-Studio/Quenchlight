@@ -33,7 +33,7 @@ Until the extension contracts exist, the built-in project providers are modules 
 | `quenchlight-project-model` | Common project model and provider interface: CMake, Cargo, .NET, Unreal and Godot providers, engine and editor discovery | POC 4 (ADR 0008, 0009) |
 | `quenchlight-language` | Language services for the UI: picks the server and workspace root per file, one session per root, non-blocking requests | POC 3 (ADR 0007) |
 | `quenchlight-lsp` | LSP transport (stdio and TCP), client and sessions | POC 3, 4 (ADR 0007, 0009) |
-| `quenchlight-debugger` | Debug model and DAP client | stub |
+| `quenchlight-debugger` | Debug model and DAP client: connection, sessions, adapter discovery (lldb-dap) | POC 5 (ADR 0010) |
 | `quenchlight-terminal` | PTY and terminal integration | stub |
 | `quenchlight-build` | Runs project tasks with streamed output and cancellation; finds compiler messages in the output | POC 4 (ADR 0009) |
 | `quenchlight-vcs` | Git via the Git CLI | stub |
@@ -42,7 +42,7 @@ Until the extension contracts exist, the built-in project providers are modules 
 | `quenchlight-extension-api` | Extension contracts and manifests | stub |
 | `quenchlight-settings` | Preferences, themes, keymaps | stub |
 | `quenchlight-storage` | SQLite state and caches | stub |
-| `quenchlight-process` | External process lifecycle and health; commands run to completion with process-tree cancellation | POC 3, 4 (ADR 0007, 0009) |
+| `quenchlight-process` | External process lifecycle and health; commands run to completion with process-tree cancellation; `Content-Length` framing shared by LSP and DAP | POC 3, 4, 5 (ADR 0007, 0009, 0010) |
 | `quenchlight-platform` | Windows/Linux OS services | stub |
 
 Crates may be merged or split once the Phase 0 prototypes show where the real boundaries are.

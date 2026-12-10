@@ -59,8 +59,9 @@ an IDE.
 - Build output keeps the last 5,000 lines and shows the newest 400. Compiler messages are
   counted but not yet listed in Problems or linked to the file. rustc and Godot messages, which
   put the location on a later line, are not recognised.
-- Clicking Build in the app was not checked by an automated test (the test machine refused
-  synthetic input); the task runner itself is tested and was run against every fixture.
+- Clicking Build in the app has no automated test. It was checked by hand, and with a scripted
+  mouse click on Windows after a fix: the title bar's drag area used to take clicks meant for the
+  toolbar on Windows. The task runner itself is tested and was run against every fixture.
 - Unreal: module dependencies come from string literals in `*.Build.cs`; names computed in code
   are missing. A project for an engine version that is not installed loads without build tasks;
   there is no setting yet to pick another engine. Unreal on Linux is not tested.
@@ -75,6 +76,34 @@ an IDE.
   run the project; exporting needs export templates installed.
 - Nothing in POC 4 was run on Linux; the code paths exist (process groups, `Build.sh`, Linux
   Godot names) and need a check there.
+
+## Debugger (POC 5)
+
+- There is no debugger UI yet: the DAP client and sessions exist in `quenchlight-debugger` and
+  are driven by the `dap_probe` example. Debug in the toolbar stays disabled.
+- Only lldb-dap (C, C++, Rust) is wired. CodeLLDB, GDB, netcoredbg, Godot and debugpy are chosen
+  in ADR 0010 but not started yet.
+- Quenchlight does not install lldb-dap; set `QUENCHLIGHT_LLDB_DAP` or put it on `PATH`. LLVM
+  18's lldb-dap on Windows needs exactly `python310.dll` on `PATH` and will not start without it.
+- With lldb-dap 18 on Windows, Rust and MSVC standard-library values show as hashes or raw
+  addresses, and there is no Natvis, so Unreal types are not readable either. Breakpoints,
+  stepping and call stacks work. Newer LLVM has not been tried.
+- lldb-dap 18 crashes as it exits on Windows (`0xC0000374`) after a normal disconnect.
+- The session API blocks: each call waits up to its timeout, so a debuggee that runs for a long
+  time cannot be paused while the session waits for it to stop. A non-blocking, polled API (as
+  the language sessions have) comes before any debugger UI.
+- If an adapter rejects `launch` without sending `initialized`, the session reports a timeout
+  rather than the adapter's error message.
+- Killing or dropping a session kills only the adapter. On Windows the debuggee ends with it
+  (measured); child processes an adapter starts are not tracked. Output events are kept until
+  read, without a limit.
+- The session start-up sequence has no automated test against a fake adapter; it is covered by
+  the `dap_probe` example on a real lldb-dap. The connection underneath has unit tests.
+- The adapter's `runInTerminal` and `startDebugging` requests are refused, so programs run with
+  their output captured, not in a terminal, and child-process debugging is unavailable.
+- Tested only on Windows 11 with a Rust and an MSVC C++ fixture. Linux, clang-cl builds and the
+  Unreal project were not tested; whether a debuggee outlives a killed adapter on Linux is
+  unknown.
 
 Add an entry here whenever a feature ships with a known gap, giving the platform, language or
 project type it affects.
