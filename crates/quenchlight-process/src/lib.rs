@@ -6,8 +6,10 @@
 //! whether it is still alive, stopping it, and deciding whether a crashed
 //! process may be started again. Commands that run to completion (builds,
 //! `cargo metadata`) go through [`run`] instead, which streams their output and
-//! can be cancelled.
+//! can be cancelled. [`framing`] reads and writes the `Content-Length` framed
+//! messages that language servers and debug adapters both speak.
 
+pub mod framing;
 mod log;
 mod restart;
 mod run;
