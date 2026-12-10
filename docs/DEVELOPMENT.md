@@ -49,6 +49,14 @@ Launcher, see ADR 0008) and Godot for Godot projects.
 builds the fixtures in `tests/fixtures/project`; pass folders to probe other projects, and
 `--compile-commands` to have UBT write `compile_commands.json` for an Unreal project.
 
+Debugging needs lldb-dap (C, C++, Rust) from an LLVM release or `apt install lldb`, on `PATH`
+or in `QUENCHLIGHT_LLDB_DAP`. On Windows, LLVM 18's lldb-dap also needs `python310.dll` on
+`PATH`; newer LLVM accepts any Python 3.8 or later (ADR 0010). Build the Cargo fixture
+(`cargo build` in `tests/fixtures/project/cargo`), then
+`cargo run -p quenchlight-debugger --example dap_probe -- tests/fixtures/project/cargo/target/debug/fixture-app.exe tests/fixtures/project/cargo/crates/core/src/lib.rs:2`
+debugs it: breakpoint, stack, locals, step, continue, then a check that killing the adapter
+ends the program. Leave out `.exe` on Linux.
+
 ## Commands
 
 ```sh
