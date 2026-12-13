@@ -5339,6 +5339,13 @@ dependencies = [
 [[package]]
 name = "quenchlight-debugger"
 version = "0.0.1"
+dependencies = [
+ "quenchlight-process",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "quenchlight-editor"

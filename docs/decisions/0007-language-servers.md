@@ -19,7 +19,7 @@ Three crates, independent of the UI:
 | Crate | Role |
 |---|---|
 | `quenchlight-process` | Child processes: start without a console window, stderr kept as a bounded log, health, kill, and a restart policy (3 restarts in 180 s, backoff doubling from 0.5 s, then stay down until the user restarts). |
-| `quenchlight-lsp` | Framing, a JSON-RPC connection (reader and writer threads, `$/cancelRequest`, answers to server requests), a document mirror, server discovery, and a `Session` per server and workspace. |
+| `quenchlight-lsp` | Framing (moved to `quenchlight-process::framing` in ADR 0010 and re-exported here), a JSON-RPC connection (reader and writer threads, `$/cancelRequest`, answers to server requests), a document mirror, server discovery, and a `Session` per server and workspace. |
 | `quenchlight-language` | What the UI calls: finds the server and workspace root for a file (compile database, Cargo workspace, solution), keeps one session per server and root, merges an editor command's changes into one edit, and turns answers into byte ranges. |
 
 - **Never blocks the caller.** Requests return a `PendingRequest` that can be polled, waited on
